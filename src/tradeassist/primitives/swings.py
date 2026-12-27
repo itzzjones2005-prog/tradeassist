@@ -42,7 +42,7 @@ SWING_COLUMNS = ["kind", "price", "atr", "known_at", "known_pos"]
 class SwingSettings:
     left: int = 2
     right: int = 2
-    min_size_atr: float = 2.0       # move out, in average ATR (PROPOSED 2026-12-27, from your review)
+    min_size_atr: float = 2.0       # move out, in average ATR (CONFIRMED 2026-12-27, spec 1.10)
     min_leg_atr: float = 2.0        # move in, in average ATR
     lookback: int = 500             # candles searched back for the move in
     atr_period: int = 14

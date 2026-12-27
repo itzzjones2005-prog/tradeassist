@@ -177,8 +177,8 @@ Two signals count:
 
 - [CONFIRMED] Why 2 each side: 1 gives too many small, noisy swings, and 3 confirms swings late. 2 is the standard balance. It will be a setting, and the Phase 4 backtest will compare 1, 2 and 3.
 - **No lookahead:** a fractal swing only exists once its right-hand candles have closed (2 candles later). The engine will never treat a swing as known earlier than that.
-- **Minimum swing size** [CONFIRMED, P4]: a minor swing only counts if price moved away from it by at least **0.5 × ATR(14)**. Tested in Phase 4 alongside the 1 / 2 / 3-candle fractal.
-- **Swing size, revised after the chart review** [PROPOSED 2026-12-27, replaces the line above once signed off]: on real charts the 0.5 × ATR rule still marked every wiggle inside a consolidation (it removed under 1% of fractals). A swing must now **stand out on both sides**:
+- ~~Minimum swing size 0.5 × ATR(14)~~ [REPLACED 2026-12-27 by the rule below, after the chart review].
+- **Swing size** [CONFIRMED 2026-12-27, from the chart review: you chose 2.0 ATR over 1.5 and 2.5]: on real charts the 0.5 × ATR rule still marked every wiggle inside a consolidation (it removed under 1% of fractals). A swing must now **stand out on both sides**:
   - *move in:* from the swing back to the lowest low (for a high) since the last higher high is ≥ **2 × ATR**;
   - *move out:* price moves ≥ **2 × ATR** away before the level breaks;
   - *ATR* here = the average ATR(14) of the last 100 candles, because ATR(14) itself shrinks inside a consolidation and would let the wiggles back in.
