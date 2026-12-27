@@ -22,25 +22,34 @@ from .viz import Layer, Marker, chart_html, save
 WARMUP_CANDLES = 600
 
 
-def swing_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer]:
-    sw = swings(df)
-    allsw = swings(df, SwingSettings(skip_rollover=False))
-    kept = set(zip(sw.index, sw.kind))
-    dropped = allsw.loc[[(t, k) not in kept for t, k in zip(allsw.index, allsw.kind)]]
+VARIANTS = [   # (label, settings, colour, shown at start)
+    ("Swings 2.0 ATR (proposed)", SwingSettings(), "#1565c0", True),
+    ("Swings 1.5 ATR", SwingSettings(min_size_atr=1.5, min_leg_atr=1.5), "#2e7d32", False),
+    ("Swings 2.5 ATR", SwingSettings(min_size_atr=2.5, min_leg_atr=2.5), "#6a1b9a", False),
+    ("Old rule (fractal + 0.5 ATR out)", SwingSettings(min_size_atr=0.5, min_leg_atr=0, atr_smooth=1), "#ef6c00", False),
+]
 
+
+def swing_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer]:
     def win(x):
         return x[(x.index >= a) & (x.index < b)]
 
-    def mk(rows, color, label):
+    def mk(rows, color, label=""):
         return [Marker(t, "aboveBar" if r.kind == "high" else "belowBar", color,
                        "arrowDown" if r.kind == "high" else "arrowUp", label) for t, r in rows.iterrows()]
 
-    sw, dropped = win(sw), win(dropped)
-    rows = [{"swing candle (UTC)": f"{t:%a %d %b %H:%M}", "type": r.kind, "price": r.price,
-             "known after candle (UTC)": f"{r.known_at:%a %d %b %H:%M}",
-             "ATR(14)": round(r.atr, 6)} for t, r in sw.iterrows()]
-    return [Layer("Swing highs / lows", mk(sw, "#1565c0", ""), rows),
-            Layer("Removed: rollover candles", mk(dropped, "#b0b0b0", "r"), on=True)]
+    layers = []
+    for name, cfg, color, on in VARIANTS:
+        sw = win(swings(df, cfg))
+        rows = [{"swing candle (UTC)": f"{t:%a %d %b %H:%M}", "type": r.kind, "price": r.price,
+                 "known after candle (UTC)": f"{r.known_at:%a %d %b %H:%M}"} for t, r in sw.iterrows()] if on else []
+        layers.append(Layer(name, mk(sw, color), rows, on=on))
+    main = swings(df)
+    no_roll = swings(df, SwingSettings(skip_rollover=False))
+    kept = set(zip(main.index, main.kind))
+    dropped = win(no_roll.loc[[(t, k) not in kept for t, k in zip(no_roll.index, no_roll.kind)]])
+    layers.append(Layer("Removed: rollover candles (2.0 ATR)", mk(dropped, "#9e9e9e", "r"), on=True))
+    return layers
 
 
 def main(argv=None) -> int:
@@ -61,10 +70,12 @@ def main(argv=None) -> int:
         return 1
     layers = swing_layers(df, a, b)
     view = df[(df.index >= a) & (df.index < b)]
-    notes = ("<b>Blue arrows</b>: swing highs / lows (spec 1.10): 2-candle fractal, then price moved at least "
-             "0.5 × ATR(14) away before the level broke. <b>Grey 'r'</b>: swings removed because the candle "
-             "opened in the rollover window (16:45-18:30 New York). The table lists when each swing became "
-             "known: the engine cannot use a swing before that candle closes.")
+    notes = ("<b>Proposed rule</b> (blue): a 2-candle fractal that stands out on both sides: the move <i>into</i> it "
+             "(from the last higher high / lower low) and the move <i>out</i> of it (before the level breaks) are both "
+             "at least 2 × the average ATR(14) of the last 100 candles. Tick the other layers to compare 1.5 and 2.5 ATR, "
+             "or the old rule. <b>Grey 'r'</b>: swings removed because the candle opened in the rollover window "
+             "(16:45-18:30 New York). The table lists when each swing became known: the engine cannot use a swing "
+             "before that candle closes.")
     out = ROOT / "data" / "charts" / f"{args.symbol}_{tf.value}_{a:%Y-%m-%d}_{b:%Y-%m-%d}.html"
     save(chart_html(view, f"{args.symbol} {tf.value}: swing points, {a:%d %b} - {b:%d %b %Y}", layers, notes), out)
     print(out)

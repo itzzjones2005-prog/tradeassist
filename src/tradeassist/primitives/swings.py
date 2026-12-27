@@ -1,12 +1,20 @@
-"""Swing points (spec 1.10): minor swings as 2-candle fractals with a minimum size.
+"""Swing points (spec 1.10): 2-candle fractals that stand out on both sides.
 
 A swing HIGH at candle i:
-  * its high is above the highs of the `left` candles before it, and at least as high
-    as the `right` candles after it (so in an equal-high pair only the first counts);
-  * price then moves away by >= min_size_atr x ATR(14) (ATR of candle i), i.e. some
-    low reaches high - 0.5 ATR, before any candle trades above the swing high.
-    If price takes out the high first, the swing never counts.
-A swing LOW is the mirror image.
+  * fractal: its high is above the highs of the `left` candles before it, and at least
+    as high as the `right` candles after it (so in an equal-high pair only the first counts);
+  * move IN >= min_leg_atr x ATR(14): from the high down to the lowest low since the
+    last candle with a higher high (or since `lookback` candles, if none). Small tops
+    inside a consolidation fail this: the dip before them is too shallow;
+  * move OUT >= min_size_atr x ATR(14): some later low reaches high - k ATR before any
+    candle trades above the swing high. If the high is taken out first, it never counts.
+Size unit: the average ATR(14) over the last `atr_smooth` candles (100), measured on
+candle i. Plain ATR(14) shrinks inside a consolidation within a dozen candles, which
+would let the small wiggles of a long range count again; the 100-candle average
+reflects the market's normal range instead. A swing LOW is the mirror image.
+
+`fractals()` gives the raw 2-candle fractals without the size rules (used later for
+equal highs / lows and range liquidity).
 
 No lookahead: `known_at` is the open time of the candle whose close confirms the
 swing (the later of: the last right-hand candle, and the candle that completes the
@@ -34,8 +42,11 @@ SWING_COLUMNS = ["kind", "price", "atr", "known_at", "known_pos"]
 class SwingSettings:
     left: int = 2
     right: int = 2
-    min_size_atr: float = 0.5
+    min_size_atr: float = 2.0       # move out, in average ATR (PROPOSED 2026-12-27, from your review)
+    min_leg_atr: float = 2.0        # move in, in average ATR
+    lookback: int = 500             # candles searched back for the move in
     atr_period: int = 14
+    atr_smooth: int = 100           # size unit = average ATR over this many candles (1 = plain ATR)
     skip_rollover: bool = True
 
 
@@ -63,11 +74,12 @@ def _fractal(values: np.ndarray, left: int, right: int, higher: bool) -> np.ndar
 def swings(df: pd.DataFrame, settings: SwingSettings = SwingSettings(), atr: pd.Series | None = None) -> pd.DataFrame:
     """All confirmed minor swings, indexed by the swing candle's open time.
 
-    Columns: kind ('high'/'low'), price, atr (ATR on the swing candle),
+    Columns: kind ('high'/'low'), price, atr (size unit on the swing candle),
     known_at (open time of the confirming candle), known_pos (its position in df).
     """
     s = settings
-    a = (atr if atr is not None else _atr(df, s.atr_period)).to_numpy()
+    base = atr if atr is not None else _atr(df, s.atr_period)
+    a = size_unit(base, s.atr_smooth).to_numpy()
     hi, lo = df.high.to_numpy(), df.low.to_numpy()
     n = len(df)
     allowed = ~in_rollover(df.index) if s.skip_rollover and _intraday(df) else np.ones(n, dtype=bool)
@@ -75,6 +87,8 @@ def swings(df: pd.DataFrame, settings: SwingSettings = SwingSettings(), atr: pd.
     for kind, ext, cand in (("high", hi, _fractal(hi, s.left, s.right, True)),
                             ("low", lo, _fractal(lo, s.left, s.right, False))):
         for i in np.flatnonzero(cand & allowed & ~np.isnan(a)):
+            if s.min_leg_atr > 0 and _move_in(i, ext[i], hi, lo, kind, s.lookback) < s.min_leg_atr * a[i]:
+                continue
             need = s.min_size_atr * a[i]
             moved = _first_move(i, ext[i], need, hi, lo, kind)
             if moved is None:
@@ -84,6 +98,36 @@ def swings(df: pd.DataFrame, settings: SwingSettings = SwingSettings(), atr: pd.
     out = pd.DataFrame(rows, columns=["time", *SWING_COLUMNS])
     out = out.sort_values(["time", "kind"], kind="stable").set_index("time")   # 'high' before 'low' 
     return out
+
+
+def size_unit(atr: pd.Series, smooth: int) -> pd.Series:
+    """Average ATR over `smooth` candles (needs at least a quarter of them); causal."""
+    if smooth <= 1:
+        return atr
+    return atr.rolling(smooth, min_periods=max(1, smooth // 4)).mean()
+
+
+def _move_in(i, level, hi, lo, kind, lookback):
+    """Depth of the move into candle i: back to the last candle beyond it (or `lookback`)."""
+    a = max(0, i - lookback)
+    if kind == "high":
+        beyond = np.flatnonzero(hi[a:i] > level)
+        j = a + beyond[-1] + 1 if len(beyond) else a
+        return level - lo[j:i + 1].min()
+    beyond = np.flatnonzero(lo[a:i] < level)
+    j = a + beyond[-1] + 1 if len(beyond) else a
+    return hi[j:i + 1].max() - level
+
+
+def fractals(df: pd.DataFrame, left: int = 2, right: int = 2) -> pd.DataFrame:
+    """Raw fractal highs / lows (no size rules), known `right` candles later."""
+    hi, lo = df.high.to_numpy(), df.low.to_numpy()
+    rows = []
+    for kind, ext, higher in (("high", hi, True), ("low", lo, False)):
+        for i in np.flatnonzero(_fractal(ext, left, right, higher)):
+            rows.append((df.index[i], kind, ext[i], df.index[i + right], i + right))
+    out = pd.DataFrame(rows, columns=["time", "kind", "price", "known_at", "known_pos"])
+    return out.sort_values(["time", "kind"], kind="stable").set_index("time")
 
 
 def _first_move(i, level, need, hi, lo, kind):
