@@ -463,9 +463,9 @@ shows is a free third-party one (we build our own, no need for it).
 | Asia (range only) | 20:00–00:00 | 20:00–00:00 | 20:00–00:00 |
 | London | 02:00–05:00 ★ | 02:00–05:00 ★ | 02:00–05:00 ★ |
 | New York AM | 07:00–10:00 ★ | 07:00–10:00 ★ | **08:30–11:00** ★ |
-| London close | 10:00–12:00 (labelled, no ★) | 10:00–12:00 (labelled) | — |
+| London close | 10:00–12:00 ★ | 10:00–12:00 ★ | — |
 | New York PM | — | — | **13:30–16:00** ★ |
-| Silver Bullet | 10:00–11:00 (shown on the alert) | same | same |
+| Silver Bullet | 10:00–11:00 ★ | same | same |
 - Valid setups still trigger at any time (your 5.1 rule); the ★ simply follows the right
   window for the market. Gold uses the forex times (it trades round the clock like FX);
   Phase 4 checks whether 08:30–11:00 suits it better.
@@ -475,3 +475,8 @@ shows is a free third-party one (we build our own, no need for it).
 
 ### Open question for you
 14. Do you trade the New York PM session on indices, and do you use the Silver Bullet hour?
+
+### Your answer (27 Dec 2026)
+You use **all four** extra windows: indices NY AM 08:30–11:00, NY PM 13:30–16:00, London
+close 10:00–12:00 and the Silver Bullet 10:00–11:00. So in Y11 all of them become ★ windows
+(London close and Silver Bullet included), not just labels. Phase 4 reports results per window.
