@@ -410,3 +410,10 @@ so it fits your framework as **a CRT where C1 is a range instead of a candle**:
 12. For the accumulation range, do you mostly use the Asia session, or any consolidation you
     see?
 13. Do you enter on the IFVG straight after the return into the range, or wait for OTE/CISD?
+
+### Your answers (27 Dec 2026)
+- **Accumulation range:** both: the Asia session range and any clear intraday consolidation
+  (as proposed in Y9).
+- **Entries after the return into the range:** all three: the IFVG straight away, the OTE of the
+  return leg, and a lower-TF CISD. So Y9 keeps all three as entry triggers; the alert says which
+  one fired, and Phase 4 measures each one separately. Box setup: not used.
