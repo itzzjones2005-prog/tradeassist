@@ -19,6 +19,10 @@ symbol_map:
 timeframes: [M1, M5, M15, H1, H4, D1, W1]
 
 # Price history stored on this PC (folder is git-ignored).
+spreads:
+  folder: data/spreads
+  interval_seconds: 5     # one live bid/ask sample per symbol every 5 s while its market is open
+
 history:
   folder: data/history
   # Downloaded from the broker. M5 / M15 are built from M1 so every timeframe lines up exactly.

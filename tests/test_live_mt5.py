@@ -41,3 +41,15 @@ def test_server_clock_is_utc(conn):
     t = conn._call("symbol_info_tick", "BTCUSD")
     lag = datetime.now(timezone.utc).timestamp() - t.time
     assert abs(lag) < 15 * 60
+
+
+def test_live_spread_sample_has_no_failures():
+    from datetime import datetime, timezone
+    from tradeassist.data.spreads import SpreadRecorder, SpreadStore
+    settings = load_settings()
+    sm = SymbolMap.from_settings(settings)
+    import tempfile
+    with MT5Connector(sm, settings["server_utc_offset_hours"]) as conn, tempfile.TemporaryDirectory() as d:
+        res = SpreadRecorder(conn, SpreadStore(d), list(sm.all)).sample()
+    assert not res.failed
+    assert sorted(res.recorded + res.closed) == sorted(sm.all)
