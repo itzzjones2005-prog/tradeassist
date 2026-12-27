@@ -330,3 +330,83 @@ the English transcript. A free blog/PDF is linked in the description (not read y
 - So Y8 becomes: primary = limit at 0.705 (or the PD array inside the zone); Phase 4 also tests
   "wait for a lower-TF CISD inside the OTE" against it (that is proposal Y2 started from the
   OTE zone), plus 0.62 and the old FVG-edge entry.
+
+---
+
+## Video 6: "ICT Power of 3: AMD"
+Source: TTrades, youtube.com/watch?v=TCFvsZeYvV8 (16 min, 31 Oct 2023, 708k views). Read from
+the English transcript. A free blog/PDF is linked (not read yet). He refers to his "Box setup"
+video for one of the entries.
+**You told me you use this principle a lot and want it in the system.**
+
+### What he teaches
+- **Narrative first:** without a higher-TF draw on liquidity "you are just trading patterns".
+- **OHLC / OLHC:** a bearish day usually opens, makes its high, then its low, then closes
+  (open-high-low-close); a bullish day opens, makes its low, then its high, then closes.
+  The aim is to catch the expansion, the bulk of the day's range.
+- **AMD (Power of 3):**
+  - *Accumulation:* a range / consolidation. It builds buy stops above and sell stops below.
+  - *Manipulation:* a **false breakout** of the range, which stops out traders inside it and
+    lures in breakout traders. It must be followed by an **aggressive move back into the range**;
+    if price does not displace back in, the breakout is probably real.
+  - *Distribution:* the expansion the other way, to the opposite side and beyond.
+- **The daily candle:** Asia = accumulation, **London = manipulation** (forms the daily wick and
+  often the high or low of the day), **New York = distribution** (the body). A manipulation
+  above the **midnight (New York) open** in a bearish day forms the wick above the open.
+- **Two entries:** (1) a reversal entry inside the manipulation; (2) if missed, a continuation
+  entry during the distribution.
+- **Reversal entry without waiting for structure:** a market structure shift would need the
+  range high broken, which is too late, so he enters on an **inversion FVG** (or the Box setup)
+  formed by the move back into the range; stop beyond the manipulation extreme; 2R or the
+  liquidity target.
+- **Targets:** project the manipulation leg (video 4): −2 to −2.5, then −4 to −4.5, matched to
+  liquidity such as equal lows or the London low.
+- **Finding ranges:** if you can't see the consolidation, look for the aggressive move out and
+  back in first, then look left for the range it manipulated.
+- **Fractal:** works on M1 to D1; one AMD's move back into a range can start a new AMD.
+
+### Compared with your spec
+
+| His idea | Your spec | Verdict |
+|---|---|---|
+| Range, sweep beyond it, close back inside, expand the other way | 1.5 CRT (C1 range, C2 sweep, C3 expansion) | **The same logic**, but CRT uses one candle as the range |
+| Range = a consolidation or a session (Asia) | Asia / London / NY ranges exist only as DOL levels (1.9) | **New: proposal Y9** |
+| Move back into the range must be aggressive | 1.11 displacement | Same building block |
+| Entry on an IFVG after the return | 2.4 IFVG exists, but not as an entry trigger | **New: part of Y9** |
+| London forms the daily high/low, NY expands | 5.1 killzones (★), no daily-profile rule | **New: proposal Y10** |
+| Midnight open as a reference | not in spec | **Part of Y10** |
+| Manipulation-leg projections as targets | Y6 | Same as Y6 |
+| Continuation entry in the distribution | 3.3 retrace / Y8 OTE | Covered by OTE on the distribution leg |
+| Box setup | not seen yet | Waiting for that video |
+
+### Proposal Y9: AMD as a model ("range CRT")
+CRT treats one candle as the range. AMD is the same idea with the range made of many candles,
+so it fits your framework as **a CRT where C1 is a range instead of a candle**:
+- **Accumulation (C1):** either
+  - a **session range**: the Asia range (20:00 to 00:00 New York) for the London/NY day, or
+  - a **detected consolidation**: a stretch of at least 8 candles whose high-to-low width is at
+    most 1.5 × the size unit (the 100-candle average ATR used for swings), bounded by raw
+    fractals. Phase 4 tunes both numbers.
+- **Manipulation (C2):** price trades beyond one side of the range and then **displaces back
+  inside** (a candle meeting the 1.11 displacement rule closes back inside the range). No
+  displacement back = no setup (he treats that as a real breakout).
+- **Distribution (C3):** target 1 = the range midpoint, target 2 = the opposite side, runner =
+  liquidity beyond, checked against the Y6 projections of the manipulation leg.
+- **Protected swing:** the manipulation extreme (with Y4: confirmed by the close back through).
+- **Entries:** the IFVG formed by the move back in (new trigger), the OTE of the return leg
+  (Y8), or a lower-TF CISD (1.7 A). Same grading, stars and filters as CRT.
+- **Built in:** Phase 2 step 9 with the CRT detector (sessions come in step 8).
+
+### Proposal Y10: daily Power of 3 as a bias input
+- Each day, after London: if London swept one side of the Asia range and displaced back in,
+  the day is expected to be **OLHC (bullish)** after a low sweep, or **OHLC (bearish)** after a
+  high sweep. This becomes one more bias input in 1.2 and a ★ for New York setups in that
+  direction.
+- **Midnight open (00:00 New York):** for longs, entries below it (in the day's discount) get a
+  ★; for shorts, above it. Mirrors his "manipulation forms the wick beyond the open".
+- Shown on the alert as the day's expected profile; never a requirement.
+
+### Open questions for you
+12. For the accumulation range, do you mostly use the Asia session, or any consolidation you
+    see?
+13. Do you enter on the IFVG straight after the return into the range, or wait for OTE/CISD?
