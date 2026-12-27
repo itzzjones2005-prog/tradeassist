@@ -417,3 +417,61 @@ so it fits your framework as **a CRT where C1 is a range instead of a candle**:
 - **Entries after the return into the range:** all three: the IFVG straight away, the OTE of the
   return leg, and a lower-TF CISD. So Y9 keeps all three as entry triggers; the alert says which
   one fired, and Phase 4 measures each one separately. Box setup: not used.
+
+---
+
+## Video 7: "ICT Killzones & Indicator Settings"
+Source: TTrades, youtube.com/watch?v=MPeeE55rNOw (14 min, 10 Oct 2023, 721k views). Read from
+the English transcript. Free blog/PDF linked (not read yet); the TradingView indicator he
+shows is a free third-party one (we build our own, no need for it).
+
+### What he teaches
+- **All times are New York time** (daylight saving included). Killzones are the windows with
+  higher volatility, where the larger ranges are made.
+- **Forex killzones:** Asia 20:00–00:00, London 02:00–05:00, New York AM 07:00–10:00,
+  London close 10:00–12:00.
+- **Indices killzones:** Asia and London the same; **New York AM 08:30–11:00**, **New York PM
+  13:30–16:00**. A large part of the index day's range is made in the NY AM session.
+- **Session highs and lows** are important liquidity, like daily and weekly highs/lows.
+- **Reference lines:** the **true day open (midnight New York)** and the **08:30 open**.
+- **Use with Power of 3:** Asia accumulates, London manipulates, New York distributes; the
+  killzones help predict the day's OHLC / OLHC (video 6).
+- **Silver Bullet:** a narrower one-hour window inside a killzone; he shows **10:00–11:00**,
+  looking for price to draw to a liquidity pool.
+- His example ties videos 4–6 together: London sweeps the Asia low and comes back, an FVG
+  and order block form, the London manipulation is projected (−2 to −2.5, then −4) and the
+  OTE of the range overlaps the FVG for the entry.
+
+### Compared with your spec
+
+| His idea | Your spec | Verdict |
+|---|---|---|
+| Times in New York time, DST handled | 5.1 and 1.9, converted from server time (Phase 1) | Same |
+| Asia 20–00, London 02–05 | 1.9 / 5.1 | Same |
+| Forex NY AM 07–10 | 5.1 New York 07:00–10:00 | Same |
+| **Indices NY AM 08:30–11:00** | 07:00–10:00 for every symbol | **Different: proposal Y11** |
+| **NY PM 13:30–16:00 (indices)** | not in the spec | **New: part of Y11** |
+| **London close 10:00–12:00 (forex)** | not in the spec | **New: part of Y11** |
+| Session highs/lows as liquidity | 1.9 DOL | Same |
+| True day open (midnight), 08:30 open | not in spec | Midnight open is in Y10; 08:30 open part of Y11 |
+| Silver Bullet 10:00–11:00 | not in spec | **Part of Y11** |
+| Killzones guide the day's PO3 | Y10 | Same as Y10 |
+
+### Proposal Y11: killzones per market
+| Window (New York time) | Forex (EURUSD, GBPUSD, USDJPY) | Gold (XAUUSD) | Indices (US30, NAS100) |
+|---|---|---|---|
+| Asia (range only) | 20:00–00:00 | 20:00–00:00 | 20:00–00:00 |
+| London | 02:00–05:00 ★ | 02:00–05:00 ★ | 02:00–05:00 ★ |
+| New York AM | 07:00–10:00 ★ | 07:00–10:00 ★ | **08:30–11:00** ★ |
+| London close | 10:00–12:00 (labelled, no ★) | 10:00–12:00 (labelled) | — |
+| New York PM | — | — | **13:30–16:00** ★ |
+| Silver Bullet | 10:00–11:00 (shown on the alert) | same | same |
+- Valid setups still trigger at any time (your 5.1 rule); the ★ simply follows the right
+  window for the market. Gold uses the forex times (it trades round the clock like FX);
+  Phase 4 checks whether 08:30–11:00 suits it better.
+- **08:30 open** drawn as a reference level on index charts (it is also the US data time).
+- Session highs/lows of every window above become DOL levels (1.9).
+- Built in Phase 2 step 8 (sessions).
+
+### Open question for you
+14. Do you trade the New York PM session on indices, and do you use the Silver Bullet hour?
