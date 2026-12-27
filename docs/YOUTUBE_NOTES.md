@@ -192,3 +192,62 @@ protected swing in the trade direction, compared with the current breakeven/TP1 
 6. Do you wait for the close through the candles before you treat a swing as protected,
    as he does (Y4)?
 7. Do you trail your stop to new swings, or keep the TP1/TP2 scheme?
+
+---
+
+## Video 4: "Targets Using Projections: The Fractal Model"
+Source: TTrades, youtube.com/watch?v=upHS7SDL9kg (11 min, 1 Nov 2025, 60k views). Read from
+the English transcript. A free blog/PDF is linked in the description (not read yet).
+
+### What he teaches
+- **Projections are mechanical targets**, and he mainly uses them as **confluence with
+  liquidity targets**. Where there is no liquidity (e.g. at all-time highs) he uses them alone.
+- **Where they are measured:** always in **C2, at the reversal**, once there is a CISD.
+- **The manipulation leg** (bullish): from C2's low back up to *the high that made that low*,
+  i.e. the start of the run of down candles that the CISD closed through. Bearish is the
+  mirror image.
+- **The levels:** draw a Fibonacci from the low (1) to that high (0) and read off
+  −1, −2, −2.5, −4 and −4.5. In plain numbers, with leg = high − low:
+  target = high + k × leg, for k = 1, 2, 2.5, 4, 4.5.
+- **Which level to expect:**
+  - a normal-sized leg: **−2 to −2.5**; if price really expands, **−4 to −4.5**;
+  - a **large leg** (he shows one about half the size of the whole target range): only **−1**,
+    because −2 or more would be "too much range" for the day.
+- **He likes it on H1 for the daily range** (D1 → H1 fractal). Examples on W1/H4 (Bitcoin),
+  D1/H1 (gold), M5 (Dow).
+- **Take profit just before the target** when liquidity sits slightly short of a projection,
+  rather than waiting for the last few points.
+- Inside a consolidation, −1 often lines up with the liquidity inside the range.
+
+### Compared with your spec
+
+| His idea | Your spec | Verdict |
+|---|---|---|
+| Targets are liquidity first | 1.9 DOL levels, 4.2 targets | Same |
+| C2 sweep + CISD as the starting point | 1.5, 1.7 A | Same |
+| **Projection levels from the manipulation leg** | not in the spec | **New: proposal Y6** |
+| Lower expectations when the leg is large | 1.9 (c) "liquidity checked against ATR", Phase 4 test | Same idea, measured differently |
+| Projections when there is no liquidity left | 1.9: no level within reach = minus one star | **New fallback: part of Y6** |
+| Take profit just short of the liquidity | 4.2/4.3 take profit at the level itself | **Proposal Y7** (test only) |
+
+### Proposal Y6: manipulation-leg projections
+- **Measure:** once a CRT has its lower-TF CISD (grade A), leg = from C2's extreme to the
+  start of the run the CISD closed through. Levels at 1, 2, 2.5, 4 and 4.5 legs beyond it.
+- **Booster ★:** the TP2 or runner DOL level sits **within 0.1 × ATR of the −2 to −2.5 band**
+  (or of −1 when the leg is large).
+- **Fallback runner target:** if there is no untaken DOL level within reach beyond TP2, the
+  runner targets −2 (or −1 for a large leg) instead of having no target.
+- **"Large leg":** he judges it by eye. My rule: the leg is large when the −2 level lies
+  beyond what the day can still deliver, i.e. further than the D1 ATR(14) from the day's
+  open. Phase 4 checks the cut-off.
+- **Phase 4:** add projections as a fourth target method alongside (a) liquidity, (b) ATR
+  multiples, (c) liquidity checked against ATR.
+- Built in Phase 2 step 9 with the CRT detector (it needs the CISD).
+
+### Proposal Y7: take profit just short of the level (test only)
+Compare in Phase 4 a take-profit placed a small buffer *before* the liquidity level (for
+example 0.1 × ATR, or the spread) with one exactly at it.
+
+### Open questions for you
+8. Do you already use Fibonacci projections for targets? If so, which levels?
+9. Does my "large leg" rule (−2 beyond the day's ATR) match how you'd judge it?
