@@ -1,0 +1,86 @@
+# Trading Assistant: Build Roadmap
+
+**Rule:** we don't start a phase until the one before it passes its exit gate.
+Every module gets tests before anything is built on top of it.
+The scanner already built is a **prototype only**. We will rebuild it properly, phase by phase.
+
+---
+
+## Phase 0: Foundations and strategy spec
+**Goal:** know exactly what we are building before we write production code.
+- Write down your strategy in plain language: how you set the bias, which setups you take, entry triggers, invalidation, stop and target logic, sessions and killzones, and when you stay out.
+- For each concept (BOS, CHoCH, FVG, OB, liquidity sweep, premium/discount), agree on a precise definition you would accept, e.g. "close beyond the swing" vs "wick beyond the swing".
+- Project setup: git repo, folder structure, config, logging, test framework (pytest), coding standards.
+
+**Exit gate:** a signed-off `STRATEGY_SPEC.md` with no vague rules, and a clean repo with a passing empty test suite.
+
+**Status (2026-12-27):** ✅ strategy spec Sections 1–5 signed off · ⏳ project setup (git, structure, pytest) still to do · 📝 Section 6 (news-trading model) to be specified, built in Phase 5
+
+## Phase 1: Data layer
+**Goal:** reliable, clean, reproducible price data.
+- MT5 connector (read-only), plus mapping between your broker's symbol names and the standard names.
+- Broker server timezone handled, so sessions and killzones line up with real London and New York times.
+- Data validation: gaps, weekends, duplicate bars, bad ticks, spread recording.
+- Local storage of history (Parquet or SQLite), so backtests don't depend on the live terminal.
+
+**Exit gate:** a year or more of M5/M15/H1/H4 history stored for all symbols, with validation tests passing.
+
+## Phase 2: Technical primitives
+**Goal:** every building block is correct on its own.
+- Indicators: EMA, RSI, MACD, ATR, plus any others you use.
+- SMC: swings, BOS/CHoCH, FVG (with fill tracking), order blocks (with mitigation), liquidity pools and sweeps, premium/discount, sessions and killzones.
+- No lookahead: each value uses only bars that had closed at that point.
+- Visual check: plots of each detector on real charts, which you review against how you would mark them.
+
+**Exit gate:** unit tests for each primitive, and you agree with the marked-up charts on sample days.
+
+## Phase 3: Strategy and rules engine
+**Goal:** encode *your* hybrid rules exactly, not generic ones.
+- Rules as composable, configurable conditions built from the Phase 2 primitives.
+- A standard `Signal` object: symbol, side, entry, SL, TP, reasons, score, timestamp.
+- The multi-timeframe flow (HTF bias, then LTF trigger) as spelled out in the spec.
+
+**Exit gate:** on chosen historical dates, the engine fires the same signals you would have taken by hand.
+
+## Phase 4: Backtesting and validation
+**Goal:** prove or disprove the edge before trusting it.
+- Event-driven backtester with spread, slippage and commission.
+- Metrics: win rate, average R, expectancy, profit factor, max drawdown, losing streaks, results by session and by symbol.
+- Out-of-sample and walk-forward testing to avoid curve-fitting.
+
+**Exit gate:** a written performance report. We only go on if the results justify it, or we refine Phase 3 first.
+
+## Phase 5: Fundamental layer
+**Goal:** context and protection from news.
+- Economic calendar feed, plus a high-impact news blackout window around events.
+- Currency strength meter.
+- News and sentiment summary (optionally AI-assisted).
+- Tie-in to signals: block or flag setups that conflict with the fundamentals.
+
+**Exit gate:** backtests re-run with the news filter, and its impact measured.
+
+## Phase 6: Risk management module
+**Goal:** risk rules that cannot be bypassed.
+- Position sizing from account balance, risk % and stop distance (per instrument contract specs).
+- Max open trades, correlation limits (e.g. EURUSD and GBPUSD together), daily and weekly loss caps.
+
+**Exit gate:** tests cover every limit, including edge cases.
+
+## Phase 7: Signal delivery and journal
+**Goal:** use it day to day alongside your own analysis.
+- Telegram alerts.
+- Local web dashboard: charts with zones, the signal feed, the calendar and the journal.
+- Journal: log your trades and the assistant's signals side by side, then compare them.
+
+**Exit gate:** 4+ weeks of live forward-testing (signals only, no execution) logged.
+
+## Phase 8: Execution (MT5)
+**Goal:** safe order handling, introduced gradually.
+- Stage 1: one-click execution from the dashboard, on a demo account.
+- Stage 2: optional automation on demo, with a kill switch and full audit logging.
+- Stage 3: live, small size, only after demo results match the backtest.
+
+**Exit gate (each stage):** no execution errors, and fills and results consistent with expectations.
+
+## Phase 9: Operations
+Monitoring, error alerts, auto-restart, backups, optional VPS deployment.

@@ -1,0 +1,17 @@
+# Trading assistant configuration
+symbols: [EURUSD, GBPUSD, USDJPY, XAUUSD, US30, NAS100]
+# Higher timeframe gives bias, lower timeframe gives entries (intraday)
+bias_timeframe: H1
+entry_timeframe: M15
+bars: 500
+swing_length: 5          # bars each side to confirm a swing high/low
+indicators:
+  ema_fast: 50
+  ema_slow: 200
+  rsi_period: 14
+  atr_period: 14
+risk:
+  risk_per_trade_pct: 1.0
+  min_rr: 2.0
+  sl_atr_buffer: 0.5     # ATR multiple added beyond the structure stop
+min_score_to_alert: 60   # 0-100 confluence score

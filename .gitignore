@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Secrets: never commit these
+.env
+*.key
+secrets*.yaml
+config/local*.yaml
+
+# Market data (large, re-downloadable)
+data/
+*.parquet
+*.sqlite
+*.db
+
+# Logs and editor files
+logs/
+*.log
+.vscode/
+.idea/

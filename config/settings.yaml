@@ -1,0 +1,13 @@
+# Shared settings. Values come from docs/STRATEGY_SPEC.md.
+broker: Deriv
+symbols: [EURUSD, GBPUSD, USDJPY, XAUUSD, US30, NAS100]
+# Map standard names to Deriv's MT5 names in Phase 1 (e.g. US30 -> "Wall Street 30").
+symbol_map: {}
+
+risk:
+  risk_per_trade_pct: 1.0      # 5.4
+  max_trades_per_day: 3        # 5.4
+  max_consecutive_losses: 2    # 5.4
+  daily_loss_cap_pct: 2.0      # 5.4
+  weekly_loss_cap_pct: 5.0     # 5.4
+  min_rr_to_tp1: 2.0           # 1.9
