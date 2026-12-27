@@ -43,15 +43,15 @@ The scanner already built is a **prototype only**. We will rebuild it properly, 
 **Exit gate:** unit tests for each primitive, and you agree with the marked-up charts on sample days.
 
 **Steps** (each builds only on the ones before it; spec section in brackets):
-1. Indicators: ATR(14), RSI(14), MFI(14), computed exactly as MT5 does [1.8, 1.11].
-2. Swing points: 2-candle fractals, minimum size 0.5 × ATR, the moment each swing becomes known; plus the chart-review tool [1.10].
+1. Indicators: ATR(14), RSI(14), MFI(14), computed exactly as MT5 does [1.8, 1.11]. **Done.**
+2. Swing points: 2-candle fractals, swing size 2.0 × the 100-candle average ATR, the moment each swing becomes known; plus the chart-review tool [1.10]. **Done.**
 3. Displacement (single and multi-candle) and FVG / IFVG with their lifecycle [1.11, 2.4].
-4. Structure: liquidity sweeps, BOS / CHoCH (body close with displacement), major swings, CISD, protected highs / lows [1.3, 1.7, 1.10].
+4. Structure: liquidity sweeps, BOS / CHoCH (body close with displacement), major swings, CISD, protected highs / lows with candidate → confirmed states [1.3, 1.7, 1.10, 7.1].
 5. Order blocks and breaker blocks [2.3, 2.5].
 6. Support & resistance zones and supply & demand zones [2.1, 2.2].
-7. Liquidity levels: previous day / week / month highs and lows, session highs and lows, equal highs / lows, psychological levels, untaken tracking [1.9, 1.7 F].
-8. Sessions and killzones in New York time, premium / discount [5.1].
-9. CRT detector (C1–C4) and SMT divergence [1.5, 1.7 B].
+7. Liquidity levels: previous day / week / month highs and lows, session highs and lows, equal highs / lows, psychological levels, untaken tracking; D1 relevant / failure swings and day types [1.9, 1.7 F, 7.8, 7.9].
+8. Sessions and per-market killzones in New York time, premium / discount and OTE, 7-hour candles and daily profile, midnight open; M3 / M30 / 7h candles built from M1 [5.1, 7.4, 7.10, 7.11, 7.12].
+9. CRT detector (C1–C4, C2 and C3 closures), AMD range CRT, SMT divergence and PSP, manipulation-leg projections, stronger asset [1.5, 1.7 B, 7.2, 7.3, 7.6, 7.7, 7.12].
 
 Every primitive gets a "no lookahead" test: its values on a series cut at any candle must equal its values on the full series up to that candle.
 
