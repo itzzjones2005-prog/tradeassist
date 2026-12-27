@@ -14,7 +14,7 @@ The scanner already built is a **prototype only**. We will rebuild it properly, 
 
 **Exit gate:** a signed-off `STRATEGY_SPEC.md` with no vague rules, and a clean repo with a passing empty test suite.
 
-**Status (2026-12-27):** ✅ strategy spec Sections 1–5 signed off · ⏳ project setup (git, structure, pytest) still to do · 📝 Section 6 (news-trading model) to be specified, built in Phase 5
+**Status (2026-12-27):** ✅ strategy spec Sections 1–5 signed off · ✅ project setup (git, structure, pytest) · **Phase 0 CLOSED** · ✅ Section 6 (news-trading model v2) signed off, built in Phase 5
 
 ## Phase 1: Data layer
 **Goal:** reliable, clean, reproducible price data.

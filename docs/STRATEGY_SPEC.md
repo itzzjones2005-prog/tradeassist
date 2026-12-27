@@ -1,4 +1,4 @@
-# Strategy Specification: Sections 1–5 SIGNED OFF 2026-12-27 (Section 6 planned)
+# Strategy Specification: Sections 1–6 SIGNED OFF 2026-12-27
 
 Status markers: **[CONFIRMED]** = agreed · **[OPEN]** = needs your answer · **[PROPOSED]** = my suggested precise rule, awaiting your OK
 
@@ -411,5 +411,74 @@ CRT, S/R and S&D use the **same entry mechanics**. Only the confirmation that th
 | Weekly loss cap | −5% of the account |
 - Risk per trade: 1% (from config). With 1% risk, two full losses = −2%, so the daily cap and the 2-losses rule line up.
 
-## 6. News-trading model — planned
-To be specified as a separate model. It will be built in Phase 5 (fundamentals), after the technical engine is backtested.
+## 6. News-trading model (M4) — v2 SIGNED OFF 2026-12-27
+A short-hold **scalp in the direction of a clear news surprise**, built in Phase 5. It is a lower-priority model than M1–M3 and must prove itself on demo before it is used live (6.9).
+Your base method is kept: wait for the spike, enter right after or on the FVG retrace, stop beyond the spike's start, hold 5–10 minutes, re-enter if a good entry forms. v2 adds the filters an experienced news trader uses to skip the bad releases.
+
+### 6.1 Events: two tiers
+| Tier | Events | Traded? |
+|---|---|---|
+| **1** | NFP, US CPI, FOMC rate decision | Yes |
+| **2** | US PPI, retail sales, ISM; ECB / BoE / BoJ rate decisions; UK, EZ, JP GDP and employment | Yes, but only with a **large** surprise (6.2) |
+| Alert only | Central-bank statements and press conferences, speeches, unscheduled headlines | Never traded automatically: no number to score |
+
+### 6.2 Surprise score
+- **Surprise = (actual − forecast) ÷ the event's typical surprise size** (its standard deviation of past surprises). This makes NFP, CPI and GDP comparable.
+- Each event has a direction rule (e.g. a lower unemployment rate = currency bullish).
+
+| Surprise | Tier 1 | Tier 2 |
+|---|---|---|
+| ≥ 1.5 (large) | Entries A and B | Entry B only |
+| 1.0 – 1.5 (medium) | Entry B only | No trade |
+| < 1.0 (in line) | No trade | No trade |
+
+- **Mixed releases = no trade.** For multi-part releases, all key parts must point the same way:
+  - NFP: headline jobs, unemployment rate, average hourly earnings, and no large opposite revision to the prior month
+  - CPI: headline and core
+
+### 6.3 Filters before any entry
+1. **Bias alignment:** the surprise direction must agree with the D1 / H4 bias (Section 1). Against the bias → alert only. News moves against the higher-timeframe trend are the ones most often faded.
+2. **Spread gate:** no entry while the spread is above **2× its normal level** for that symbol and hour. Spreads usually normalise within 30–90 seconds of the release.
+3. **Stop-width cap:** skip if the stop (6.5) is wider than **1 × ATR(14) of H1**: the spike was too big to scalp with sane risk.
+4. **Clashing events:** skip a symbol if both of its currencies have high-impact events within 15 minutes of each other (e.g. USD and CAD at the same time).
+5. **One instrument per event:** trade only the most direct instrument (e.g. USD data → EURUSD *or* XAUUSD, not both), so one release doesn't become stacked, correlated risk.
+
+### 6.4 Entries [CONFIRMED]
+**Wait for the first spike**: the first M1 candle after the release that moves in the surprise direction.
+| Entry | When | Allowed |
+|---|---|---|
+| **B: FVG retrace (primary)** | Limit at the M1 FVG the spike left | All tradable surprises |
+| **A: right after the spike** | Market order once the spike candle has closed **and** the spread gate passes | Large Tier 1 surprises only |
+
+- Pre-news range: the high / low of the last 15 minutes before the release. A spike that first sweeps the opposite side (stop hunt) and then turns gets a ★.
+
+### 6.5 Stop [CONFIRMED]
+Beyond the start of the first spike (its low for a bullish spike), plus 0.1 × ATR(14) M1 and the spread on sells (as in 4.1).
+
+### 6.6 Exits [CONFIRMED]
+- **1R:** close 50% and move the stop to breakeven. News moves whipsaw, so taking half early protects the trade.
+- **2R:** close the rest, or at the far side of the pre-news range if that's reached first.
+- **Failed move:** an M1 body close back **inside the pre-news range** → exit immediately; the market has rejected the news.
+- **Time stop:** close everything **10 minutes** after entry.
+
+### 6.7 Re-entry [CONFIRMED]
+A new entry is allowed if a fresh M1 FVG retrace forms in the surprise direction, with these limits:
+- at most 2 entries per event
+- only within 30 minutes of the release
+- none after a losing trade on that event
+
+### 6.8 Risk and limits
+- **Risk: 0.5% per news trade**, because slippage at releases can make a loss larger than planned.
+- News trades **count toward** the daily and weekly limits in 5.4 (max trades, 2-loss stop, −2% / −5% caps).
+- News trades are exempt from the 5.2 blackout and the pre-news close.
+
+### 6.9 Proving it before going live
+- **Demo first:** at least **30 news trades** on demo, logged in the journal with the real fills, spreads and slippage.
+- **Go live** only if, after costs, average result per trade is positive *and* the worst losing streak fits within the 5.4 limits.
+- **Switch off** if the live results later fall below the demo results by a wide margin (reviewed monthly).
+
+### 6.10 Building notes for Phase 5
+- **Speed:** a retail system can't win the first-second race; this model trades the first minutes, after the spike candle closes.
+- **Data:** Forex Factory has no official API and scraping may breach its terms; Phase 5 chooses a proper calendar / release feed, with history to set the surprise sizes in 6.2.
+- **Costs:** the backtest must use realistic release-time spreads and slippage; MT5 bar history alone isn't enough for this.
+- **Execution:** until Phase 8 the engine shows the surprise score, the filters and the M1 setup instantly; you execute manually.
