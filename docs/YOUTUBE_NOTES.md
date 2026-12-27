@@ -480,3 +480,72 @@ shows is a free third-party one (we build our own, no need for it).
 You use **all four** extra windows: indices NY AM 08:30–11:00, NY PM 13:30–16:00, London
 close 10:00–12:00 and the Silver Bullet 10:00–11:00. So in Y11 all of them become ★ windows
 (London close and Silver Bullet included), not just labels. Phase 4 reports results per window.
+
+---
+
+## Video 8: "Candle 3 Closure: TTrades Fractal Model"
+Source: TTrades, youtube.com/watch?v=MsuEQQl7L6s (12 min, 3 Dec 2025, 128k views). Read from
+the English transcript. Free blog/PDF linked (not read yet). He refers to his "Candle 2
+closure" and "Equilibrium" videos.
+
+### What he teaches
+- **Two kinds of close** relative to the previous candle's high/low:
+  - *continuation closure:* the candle takes the level and **closes beyond** it, so expect
+    the next candle to keep going;
+  - *reversal closure:* the candle sweeps the level and **closes back inside**, so expect a
+    reversal.
+- **Candle 2 closure** (your CRT): at a key level, C2 sweeps C1's low and closes back inside,
+  so trade C3 (and C4).
+- **Candle 3 closure** (new): at a key level, C2 runs C1's low and **closes below it** (no C2
+  closure, so no reversal can be assumed yet). Let C3 print: if C3 **does not take C2's low**
+  and **closes above C2's body**, that is the reversal, and **C4** is the expansion candle.
+  Bearish is the mirror image.
+- **These are the only two formations in his model.** Swings that are neither a C2 nor a C3
+  closure are ignored.
+- **A higher-TF key level / point of interest is always required.** A mechanically valid
+  closure that just misses the FVG is thrown out. So is one that leaves a high too close by,
+  or one that trades straight into equal lows/failure swings.
+- **Equilibrium:** after a C3 closure, mark C3's whole range; for a bullish move he wants C4's
+  wick to form in the **upper half** of C3 (lower half for bearish). Entries go there.
+- **Entry:** drop to the lower timeframe (H4 → M15). The C3 closure shows up as a CISD there;
+  enter on a protected swing in the open or upper half of C3, stop on the protected swing,
+  2R or the liquidity.
+- If neither closure forms, he doesn't trade even if he expects the move; he can wait for a
+  new protected swing instead.
+- C2 or C3 closure + equilibrium + lower-TF CISD or continuation OB = "essentially my entire
+  model".
+
+### Compared with your spec
+
+| His idea | Your spec | Verdict |
+|---|---|---|
+| Candle 2 closure | 1.5 CRT | Same |
+| **Candle 3 closure** | 1.5 edge case: C2 closing beyond C1 = "a break, no CRT on that side" | **Different: proposal Y12** |
+| **HTF key level always required** | 1.5 / 1.7 F2: a key level raises confidence and gives a ★ | **Different: proposal Y13** |
+| Leaves a nearby opposing high / trades into failure swings = skip | 1.9 1:2 RR filter, DOL star | Mostly covered by the RR filter |
+| C4 wick should form in the trade-direction half of C3 | 1.7 E 50% hold: body close on the wrong side = grade −1; wick through is fine | Similar; his is stricter about the wick. Part of Y12 |
+| Continuation = close beyond the previous candle's high | 1.7 D: C4 closes beyond C3's *close* | Slightly different; Phase 4 can compare |
+| Lower-TF CISD, protected swing as the stop | 1.7 A, Y4 | Same |
+
+### Proposal Y12: candle 3 closure as a second CRT formation
+- **Setup (bullish):** C2 trades below C1's low and **closes below it** (today: "no CRT").
+  Then C3: low **≥ C2's low** (no new low) **and** close **> the top of C2's body**
+  (max of C2's open and close). The setup is then active and **C4 is the expansion candle**.
+  Bearish is the mirror image.
+- **If C3 takes C2's low instead,** the sequence restarts with C3 as the new C2.
+- **Protected swing:** C2's low (confirmed by C3's close, as in Y4).
+- **Targets:** TP1 = C3's high, TP2 = C1's high, runner = the next DOL level, checked against
+  projections (Y6). The 1:2 RR filter applies as usual.
+- **Entry:** in C4, on the lower timeframe of the pair (1.7 A): CISD / OTE (Y8) inside the upper
+  half of C3. A C4 trade below C3's 50% is not taken.
+- **Grading, stars, filters:** the same as a C2 closure, so both formations compete on equal
+  terms; the alert names which one it is. Phase 4 reports them separately.
+
+### Proposal Y13: higher-TF key level required (test both ways)
+He says a closure without a point of interest is not a setup. Your spec counts the key level
+as a ★. Proposal: in Phase 4 run both versions (key level *required* vs *booster*); whichever
+does better becomes the rule. Until then, the alert shows "no key level" clearly.
+
+### Open questions for you
+15. Do you already trade the candle 3 closure, or only the candle 2 closure?
+16. Do you skip a setup that has no higher-TF key level (as he does)?
