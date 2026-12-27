@@ -18,6 +18,17 @@ symbol_map:
 # Timeframes the engine uses (spec 1.1, 1.7 A, 6.4).
 timeframes: [M1, M5, M15, H1, H4, D1, W1]
 
+# Price history stored on this PC (folder is git-ignored).
+history:
+  folder: data/history
+  # Downloaded from the broker. M5 / M15 are built from M1 so every timeframe lines up exactly.
+  download:
+    M1: "2020-01-01"
+    H1: "2010-01-01"
+    H4: "2010-01-01"
+    D1: "2010-01-01"
+    W1: "2010-01-01"
+
 risk:
   risk_per_trade_pct: 1.0      # 5.4
   max_trades_per_day: 3        # 5.4
