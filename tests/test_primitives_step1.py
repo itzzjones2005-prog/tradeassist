@@ -168,3 +168,12 @@ def test_every_swing_meets_its_rules():
         else:
             assert df.low.iloc[i - 2:i].gt(r.price).all() and df.low.iloc[i + 1:i + 3].ge(r.price).all()
             assert win.low.ge(r.price).all() and win.high.max() >= r.price + 0.5 * a.iloc[i]
+
+
+def test_review_chart_is_self_contained_and_library_unchanged():
+    from tradeassist.viz import Layer, Marker, chart_html
+    df = walk(100)
+    page = chart_html(df, "t", [Layer("x", [Marker(df.index[5], "aboveBar", "#000", "arrowDown")])])
+    assert "TradingView Lightweight Charts™ v4.2.3" in page       # embedded, checksum verified
+    assert "<script src=" not in page                             # nothing loaded from the internet
+    assert page.count("</script>") == 2

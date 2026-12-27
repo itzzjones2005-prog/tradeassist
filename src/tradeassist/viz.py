@@ -1,7 +1,8 @@
 """Review charts: candles plus marked-up primitives, as a standalone HTML page.
 
-Uses TradingView Lightweight Charts (Apache-2.0, free; loaded from unpkg when the
-page opens). Times are UTC, which is Deriv's MT5 server time, so a candle on this
+Uses TradingView Lightweight Charts 4.2.3 (Apache-2.0), kept in vendor/ (checked
+byte-for-byte against the official npm package) and embedded in each page, so the
+charts open offline and need no website. Times are UTC, which is Deriv's MT5 server time, so a candle on this
 chart has the same time label as on your MT5 chart.
 """
 from __future__ import annotations
@@ -13,7 +14,17 @@ from pathlib import Path
 
 import pandas as pd
 
-LWC = "https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
+LWC_FILE = (Path(__file__).resolve().parents[2] / "vendor" / "lightweight-charts-4.2.3"
+            / "lightweight-charts.standalone.production.js")
+LWC_SHA256 = "c7dda807d662a95b3d257119ed315cec669e3bdf5aaece75c480a39307f23540"
+
+
+def _library() -> str:
+    import hashlib
+    code = LWC_FILE.read_bytes()
+    if hashlib.sha256(code).hexdigest() != LWC_SHA256:
+        raise RuntimeError(f"{LWC_FILE} has changed: it no longer matches the checked copy")
+    return code.decode("utf-8").replace("</script", "<\\/script")
 
 
 @dataclass
@@ -62,7 +73,7 @@ def chart_html(df: pd.DataFrame, title: str, layers: list[Layer], notes: str = "
 <div id="chart"></div>
 <div class="notes">{notes}</div>
 {tables}
-<script src="{LWC}"></script>
+<script>{_library()}</script>
 <script>
 const candles = {json.dumps(candles)};
 const layers = {json.dumps(lay)};
