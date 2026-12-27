@@ -25,6 +25,12 @@ The scanner already built is a **prototype only**. We will rebuild it properly, 
 
 **Exit gate:** a year or more of M5/M15/H1/H4 history stored for all symbols, with validation tests passing.
 
+**Progress:**
+- ✅ Step 1: read-only MT5 connector, symbol map, UTC time handling.
+- ✅ Step 2: resumable history download. 9 symbols, about 16 million candles. M1 from 2020 (indices from Jan 2024, DXY from Jul 2025); H1 to W1 from 2010–2011.
+- ✅ Step 3: data validation (`python -m tradeassist.validate_history`). All 45 series PASS. H1, H4, D1 and W1 match candles rebuilt from the lower timeframe exactly. Every gap is explained: weekends, holidays, session breaks, the rollover hour, or a known broker hole listed in `config/data_exceptions.yaml` (the backtester will skip those). Unusual wick candles were reviewed and kept as recorded.
+- ⏳ Step 4: spread recording.
+
 ## Phase 2: Technical primitives
 **Goal:** every building block is correct on its own.
 - Indicators: EMA, RSI, MACD, ATR, plus any others you use.

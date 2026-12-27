@@ -1,0 +1,46 @@
+# Known holes in Deriv's stored history (found by Phase 1 data validation, 2026-12-27).
+# Each was checked by hand. The validator reports them as "known hole" instead of a
+# problem, and the backtester will skip any trade setup that overlaps one.
+# Times are UTC. symbols: "all" or a list of standard names. Ranges are [start, end).
+
+broker_outages:   # same minutes missing on every symbol at once: the server recorded nothing
+  - {start: "2020-01-27 16:00", end: "2020-01-27 17:15", symbols: all}
+  - {start: "2020-06-24 06:00", end: "2020-06-24 11:30", symbols: all}
+  - {start: "2020-08-27 14:55", end: "2020-08-27 16:00", symbols: all}
+  - {start: "2020-10-23 09:15", end: "2020-10-23 11:30", symbols: all}
+  - {start: "2021-01-11 09:20", end: "2021-01-11 10:05", symbols: all}
+  - {start: "2022-01-14 01:10", end: "2022-01-14 02:30", symbols: all}
+  - {start: "2022-05-12 18:45", end: "2022-05-12 19:45", symbols: all}
+  - {start: "2024-05-02 09:20", end: "2024-05-02 11:00", symbols: all}
+  - {start: "2010-01-08 16:00", end: "2010-01-08 19:00", symbols: [EURUSD, GBPUSD, USDJPY]}
+  - {start: "2011-03-02 02:00", end: "2011-03-02 03:00", symbols: [EURUSD, GBPUSD, USDJPY]}
+  - {start: "2014-05-01 02:00", end: "2014-05-01 04:00", symbols: [EURUSD, GBPUSD, USDJPY]}
+  - {start: "2016-10-13 14:00", end: "2016-10-13 15:00", symbols: [EURUSD, GBPUSD, USDJPY, XAUUSD, XAGUSD]}
+  - {start: "2025-11-28 08:00", end: "2025-11-28 08:50", symbols: [XAUUSD]}
+  - {start: "2026-01-29 16:05", end: "2026-01-29 20:50", symbols: [DXY]}
+  - {start: "2026-11-25 05:40", end: "2026-11-25 06:10", symbols: [DXY]}
+
+broken_history:   # older periods where the broker's H1/H4/D1 history is patchy
+  - {start: "2013-03-01", end: "2013-03-04", symbols: [EURUSD, GBPUSD, USDJPY]}
+  - {start: "2013-06-06", end: "2013-07-01", symbols: [XAUUSD, XAGUSD]}
+  - {start: "2015-12-01", end: "2015-12-02", symbols: [XAGUSD]}
+  - {start: "2016-03-22", end: "2016-04-22", symbols: [EURUSD, XAUUSD, XAGUSD]}
+  - {start: "2017-06-01", end: "2017-10-10", symbols: [XAUUSD]}
+  - {start: "2017-09-12", end: "2017-09-14", symbols: [XAGUSD]}
+
+# Lone wick candles (over 15x normal range, calm candles either side) reviewed by hand.
+# Prices are kept exactly as the broker recorded them. Lone wicks inside the rollover
+# hour (20:00-23:15 UTC) are expected and are not listed here.
+reviewed_spikes:
+  - {symbol: GBPUSD, tf: H4, time: "2016-10-07 00:00", note: "pound flash crash"}
+  - {symbol: XAGUSD, tf: H4, time: "2017-07-07 00:00", note: "silver flash crash at the Asian open"}
+  - {symbol: USDJPY, tf: H1, time: "2023-10-03 14:00", note: "yen spike, suspected BoJ intervention"}
+  - {symbol: GBPUSD, tf: H1, time: "2016-12-26 09:00", note: "Boxing Day, thin market"}
+  - {symbol: EURUSD, tf: M1, time: "2023-01-02 08:49", note: "New Year bank holiday, thin market"}
+  - {symbol: EURUSD, tf: M1, time: "2024-08-22 07:15", note: "euro-area flash PMIs"}
+  - {symbol: XAGUSD, tf: M1, time: "2024-02-22 13:30", note: "US data release"}
+  - {symbol: XAGUSD, tf: M1, time: "2024-10-24 13:45", note: "US data release window"}
+  - {symbol: XAUUSD, tf: M1, time: "2020-03-31 08:44", note: "no event found; normal spread, kept as recorded"}
+  - {symbol: USDJPY, tf: M1, time: "2023-10-25 17:06", note: "no event found; normal spread, kept as recorded"}
+  - {symbol: USDJPY, tf: M1, time: "2026-07-08 09:04", note: "no event found; normal spread, kept as recorded"}
+  - {symbol: US500,  tf: M1, time: "2024-09-13 14:00", note: "no event found; kept as recorded"}
