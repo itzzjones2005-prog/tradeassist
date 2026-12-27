@@ -128,3 +128,67 @@ checked against ATR). Test only; no rule change.
 4. Do you already use a third (entry) timeframe like this, or do you enter on the
    confirmation timeframe?
 5. For proposal Y2, is "CISD 50% must hold" how you read his rule?
+
+---
+
+## Video 3: "Protected Swings: Understanding Trend and Invalidations"
+Source: TTrades, youtube.com/watch?v=-wr4xATE37g (17 min, 17 May 2025, 255k views). Read from
+the English transcript. A free blog/PDF is linked in the description (not read yet).
+
+### What he teaches
+- **Protected swing:** a high or low that should hold for as long as the trend continues. It is
+  both his trend filter and his invalidation (stop).
+- **It has to be confirmed.** A swing low only becomes protected once price **closes through
+  the run of down-close candles that made the low** (a CISD at that swing). Until then it is
+  only a sweep, and he shows sweeps that fail because the close never comes. The run can be
+  a single candle.
+- **Three ways one forms** (bullish; bearish is the mirror image):
+  1. *Sweep:* a low (often a short-term low) is swept, then the close through the down candles.
+  2. *SMT:* our market does not take the low but its partner does (a failure swing); the same
+     close through the down candles confirms it.
+  3. *FVG:* price reaches into a fair value gap without a sweep; the same close confirms the low.
+- **Trend = a chain of protected swings.** Each pullback that sweeps a short-term high and
+  closes back through gives a new protected high, and every one is a fresh place to sell. He
+  trades continuations from them, not only the first reversal.
+- **Entry close to the invalidation:** if the first protected swing is too far away for good RR,
+  he waits for a new one to form nearer price and puts the stop there (target 2R, or the
+  liquidity he is aiming for).
+- **Anticipated vs formed:** a higher-TF narrative lets him *expect* a protected swing to form,
+  then he drops a timeframe to see it confirmed.
+- **"Trade towards failure swings, keep protected swings behind you."**
+- The trend stays valid while daily candles keep closing beyond the previous day's range.
+
+### Compared with your spec
+
+| His idea | Your spec | Verdict |
+|---|---|---|
+| Protected swing = the level that must hold, used as the stop | 1.5, 1.10, 4.1 | Same |
+| Invalidation by a close, not a wick | 1.5 body close beyond it | Same |
+| The confirming close = close through the run of candles into the level | 1.7 A CISD | Same definition, and yours also allows a one-candle run |
+| **A swing is only "protected" once that close happens** | 1.10: the sweep or BOS swing *is* the protected swing straight away | **Different: proposal Y4** |
+| **SMT failure swing and FVG reaction as ways a protected swing forms** | 1.10 only lists the sweep swing and the BOS swing | **New: part of Y4** |
+| Move the stop to each new protected swing as the trend continues | 4.x: breakeven at TP1, then TP1 at TP2 | **Different: proposal Y5** (test only) |
+| Wait for a closer protected swing to get good RR | Your 1:2 filter (1.9) | Supports Y2 from video 2 |
+| Continuation trades from each new protected swing | 6.7 re-entry covers some of it | Parked until we look at continuation models |
+| Daily closes beyond the previous day's range keep the trend | 1.2 bias | Parked for his daily-bias video if you send it |
+
+### Proposal Y4: protected swings have two states
+- **Candidate:** the swing that swept liquidity, the BOS swing (as now), or, new, an SMT
+  failure swing or a swing that reacted from an FVG.
+- **Confirmed:** once a candle closes through the run of opposite-colour candles that made it.
+  Only a confirmed swing counts as "protected" for trend tracking (Phase 2 step 4).
+- **Effect on CRT grading:** almost none. A CRT's C2 wick is a candidate, and the lower-TF CISD
+  that already lifts a setup from B to A (1.7 A) is the very close that confirms it. So in
+  his terms, grade B = protected swing *expected*, grade A = protected swing *formed*.
+- **For the code:** the run is the consecutive opposite-colour candles ending at the swing
+  candle. Where the run is messy (up, down, up), he picks the level by eye; the engine will
+  use the last unbroken run, and we check it on the review charts.
+
+### Proposal Y5: trail the stop to new protected swings (test only)
+Add to the Phase 4 management tests: after TP1, move the runner's stop to each new confirmed
+protected swing in the trade direction, compared with the current breakeven/TP1 scheme.
+
+### Open questions for you
+6. Do you wait for the close through the candles before you treat a swing as protected,
+   as he does (Y4)?
+7. Do you trail your stop to new swings, or keep the TP1/TP2 scheme?
