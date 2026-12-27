@@ -666,7 +666,99 @@ The three steps: **daily bias from relevant swings → confirmation by the 7-hou
 
 ---
 
+## PDF findings (the free PDFs from his blog, read 27 Dec 2026)
+The nine PDFs are mostly diagrams, so they settle *where things are anchored* more than they
+add new ideas. Stored in the git-ignored `data/ttrades_pdfs/` (never pushed). Summaries below
+are my own words. What changed in each proposal is marked **Tightened**.
+
+**PDF 1, PSP.** Confirms Y1: C1 PSP, C2 PSP, and "C2 PSP + SMT" (ours takes C1's high, the
+partner's C2 doesn't). Looked for only inside a closure sequence. *No change.*
+
+**PDF 2, timeframe alignment.** Pairs listed exactly: W1→H4, D1→H1, H4→M15, H1→M5, M30→M3,
+M15→M1. Top-down flow: bias candle (HTF) → CISD on the structure TF → an **order block forming**
+on the entry TF (the last opposite candle broken), entry on its retest.
+**Tightened Y17:** the M15→M1 pair is added to the list (M1 we already store). **Tightened Y2:**
+the lower-TF trigger may be either a CISD or an order block forming; both count.
+
+**PDF 3, protected swings.** Two cases drawn:
+- *Normal:* the protected low is the **wick that swept** the previous low, confirmed once a candle
+  closes above the open of the down-run (the blue CISD line).
+- *SMT:* our low did **not** sweep (the partner did); our higher low becomes protected on the
+  same close-through.
+- If price keeps rising, the next protected swing is the low of the next run that gets closed
+  through (trailing, Y5).
+*Confirms Y4 exactly. No change.*
+
+**PDF 4, projections.** Fib levels are 1, 0, −1, −2, −2.5, −4, −4.5. Anchors as drawn:
+**1 = the wick extreme of the manipulation (C2's low for buys); 0 = the high (wick) of the first
+candle of the opposing run** that the CISD closed through, *not* its open. A liquidity target
+inside the −2/−2.5 band is the textbook case; for a large manipulation leg only −1 is used.
+**Tightened Y6:** the 0 anchor is the wick high of the run's first candle (bullish), the wick
+low (bearish).
+
+**PDF 5, OTE.** Levels 0, 0.5, 0.62, 0.705, 0.79, 1, anchored on **wicks** (swing high wick →
+swing low wick). The "PD array alignment" page shows old candle wicks/bodies from the leg sitting
+inside 0.62–0.79. The "extra" pages show a **nested OTE**: if the first retrace stalls, a new OTE
+is drawn on the smaller leg (that retrace's high → the next minor low) for a second entry.
+**Tightened Y8:** anchors are wicks; 0.5 is drawn as the equilibrium line (no entries on the
+wrong side of it); a nested OTE is allowed as the re-entry when the first is missed (Phase 4
+measures it).
+
+**PDF 6, AMD / Power of 3.** Bullish candle = open → low → high → close (OLHC). The drawing
+puts accumulation **at the HTF candle's open**, manipulation **below the open**, distribution
+above. Entry: on the lower TF, inside the manipulation box once structure shifts up.
+**Tightened Y9:** a valid AMD manipulation must trade **beyond the HTF candle's open** in the
+opposite direction (below the open for buys, above it for sells). This also ties Y10 (midnight
+open) into the same rule.
+
+**PDF 7, killzones** (New York time, which he labels EST; we follow New York daylight saving):
+- Forex: Asia 20:00–00:00, London 02:00–05:00, NY AM 07:00–10:00, London close 10:00–12:00.
+- Indices: Asia 20:00–00:00, London 02:00–05:00, NY AM 08:30–11:00, NY PM 13:30–16:00.
+- **Silver Bullet: three windows**: London 03:00–04:00, NY AM 10:00–11:00, NY PM 14:00–15:00.
+**Tightened Y11:** the alert labels all three Silver Bullet windows. Because killzone ★ does
+not stack, only one thing changes: on **forex and gold, 14:00–15:00** would be a new ★ window.
+Open question below.
+
+**PDF 8, candle 3 closure.** Two C2 types are drawn: a **continuation closure** (C2's *body*
+closes beyond C1's extreme) and a **reversal closure** (C2 only *wicks* beyond and closes back
+inside). C2's wick taps the HTF key level. C3 closes beyond **C2's open** (the body edge), and
+C4 is the expansion. **Equilibrium:** C4's entry is in the half of C3 nearest the expansion (above
+C3's 50% for buys); the "compare" page shows that when C2 and C3 are both small, the 50% is taken
+of C2 + C3 together.
+**Tightened Y12:** the C4 entry zone is between C3's extreme and its 50% (or the 50% of C2+C3 when
+C3 is smaller than C2); no C4 entry past that 50%.
+
+**PDF 9, 3-step model** (35 pages, by his co-host's site; drawn, not written):
+- *Failure swing:* drawn as a second low that comes back near the first and holds slightly
+  higher; the first low is labelled the "extreme". A failure swing on highs is shaded as a
+  target, never as resistance to sell from. *Confirms Y14.*
+- *Small-wick reversal:* the day's open sits just above the relevant swing; the low **pokes
+  slightly through it** (a small sweep) and the rest of the day is a big body away from it.
+  **Tightened Y15:** "small wick" means the run from the open includes a small sweep of the
+  relevant swing; the 0.3 × D1 ATR cap stays as the size limit.
+- *Daily continuation:* yesterday swept the relevant swing and closed back; today continues.
+  Invalidation is drawn as "opposing swing → closing price" (its 50%). *Confirms Y15.*
+- *Activity bars:* the drawn peaks are at **03:00, 08:30 and 09:30** New York, which supports
+  the London Silver Bullet hour and the 08:30 / 09:30 split in Y16/Y17.
+- *Profiles (18 / 01 / 08 reversal):* drawn exactly as the video describes. The 50% line of the
+  01:00 candle (close → opposing extreme) is drawn in red as the session invalidation, and the
+  08:00 candle's wick forms above it. *Confirms Y16.*
+- *Stacked fractals:* the 08:00 seven-hour candle's wick is the **C2 of an H1/M30 sequence**,
+  and that C2 itself is built from a **C1-C2-C3 on M5/M3**, with entry on the lowest one (an FVG
+  after the C3 close is drawn as the entry zone).
+  **Tightened Y17:** a New York setup is graded higher when all three layers line up
+  (7h profile → H1/M30 closure → M5/M3 closure). That is the existing 1.7 A alignment applied
+  to the new pairs, not a new rule.
+
+### Open question from the PDFs
+- **Silver Bullet NY PM 14:00–15:00 on forex and gold:** give it a ★ (like the other killzones),
+  or label only? My recommendation: **label only**. It sits outside every forex killzone, and you
+  didn't mention trading the afternoon on forex.
+
+---
+
 ## Sign-off list: every proposal from the nine videos
+(Rows already include the PDF tightenings above.)
 
 | # | Proposal | Type | Where in the spec |
 |---|---|---|---|
