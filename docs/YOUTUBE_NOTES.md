@@ -554,3 +554,140 @@ does better becomes the rule. Until then, the alert shows "no key level" clearly
 - **Candle 3 closure:** you trade **both** C2 and C3 closures, so Y12 adds the C3 closure as a
   full second CRT formation, not just an alert.
 - **Key level:** test both ways in Phase 4 (Y13 as proposed); the better version becomes the rule.
+
+---
+
+## Video 9: "A Simple 3-Step Trading Model (Full Breakdown)"
+Source: TTrades with AM Trades, youtube.com/watch?v=5Be2jPftFFw (62 min, 20 Jun 2026, 247k
+views). Read from the full English transcript. Free blog/PDF linked (not read yet).
+The three steps: **daily bias from relevant swings → confirmation by the 7-hour daily profile
+→ fractal-model entry in the New York session.**
+
+### Step 1: daily bias from relevant and failure swings (D1)
+- **Failure swing:** price forms a low, moves away, then makes a **deep run back** into that low
+  **without taking it** and turns again. That is an *unestablished* reversal.
+  **Rule: never trade away from failure swings.** They are targets, not support.
+- **Relevant swing:** the extreme of the current range, i.e. the original low that the failure
+  swing ran into (or any daily low that is not a failure swing to one further left). Only the
+  **last ~30 daily candles** count.
+- **Valid manipulation:** price runs a relevant swing and closes back into the range. It must
+  have **valid separation**: its own low must not just make a failure swing to another daily
+  low on the left.
+- **SMT exception:** if it looks like failure swings on NQ but ES made a lower low (or the
+  reverse), it is a divergence, so the manipulation is valid.
+- **Only two kinds of day to trade:**
+  1. *Small-wick reversal:* the day opens near a relevant swing, makes only a shallow run into
+     it, and reverses. Big expansion days have small wicks; a deep run from the open is skipped.
+  2. *Continuation day* after a valid manipulation. **Invalidation:** 50% of the previous day,
+     measured from its close to its opposing extreme (its low when bullish). Today's low must
+     stay above that 50%; otherwise the day is no longer a clean continuation.
+
+### Step 2: confirm with the 7-hour daily profile
+- **Three 7-hour candles a day (New York time):** 18:00 (Asia), 01:00 (London), 08:00 (New York).
+  Only the **New York (08:00) candle is traded**; the other two give the context.
+- **Three profiles** (bullish shown; bearish is the mirror image):
+  - *18:00 reversal:* Asia makes the low of day and London expands away from it, so New York
+    is a **continuation**.
+  - *01:00 reversal:* Asia fails to reverse, London runs Asia's low and closes back up, so
+    New York is a **continuation**.
+  - *08:00 reversal:* neither session establishes the low, so New York must **run the intraday
+    low and reverse**.
+- **Session invalidation** (for the two continuation profiles): 50% of the 01:00 candle from its
+  close to its opposing extreme; New York's low should stay above it.
+- The profile is only checked on the two tradable day types (small-wick reversal and
+  continuation day).
+
+### Step 3: entries in New York
+- **"Let the wick of the 08:00 candle form, then trade its body."**
+- **Two ways in:**
+  - *M15 inside the 7-hour candle:* a CISD / new protected swing on M15 at a point of interest
+    (FVG, sweep of a low, inside London's equilibrium), enter on the close or the retest, stop
+    on the protected swing, 2R. Preferred **before 09:30** (pre-market), since M15 stops survive the open.
+  - *Lower fractal pair:* a C2 or C3 closure on **H1 (→ M5)** or **M30 (→ M3)**, then a
+    continuation on the lower one. Preferred **after 09:30**, when volatility gives clean closes.
+- **SMT gives a protected swing without a sweep:** if the partner took the low and ours didn't,
+  our low is protected once we close through the candles (matches Y4).
+- **Trade the stronger asset:** if the C2 closure printed on NQ but not ES, it is treated as
+  valid and he trades the stronger one.
+- If the first entry is missed, take the next continuation as long as there is range left in
+  the day. A single-candle CISD needs the stop at least 50% (he prefers 75%) of that candle.
+
+### Compared with your spec
+
+| His idea | Your spec | Verdict |
+|---|---|---|
+| Bias from D1 swings and reactions | 1.2 bias inputs: CRT, BOS/CHoCH, DOL, RSI, MFI | **New method: proposal Y14** |
+| Never trade away from failure swings | 1.9 equal highs/lows = DOL targets | Fits; **the filter is new (Y14)** |
+| Relevant swings within 30 days | not in spec | Part of Y14 |
+| Only small-wick reversal or continuation days | not in spec | **Proposal Y15** |
+| Previous-day 50% invalidation | 1.7 E 50% hold (C3 vs C2 closes) | Similar idea; **part of Y15** |
+| 7-hour profiles 18/01/08 | Y10 (London sweep of Asia → day's direction) | **Y16 replaces Y10's profile part** |
+| Trade only New York | 5.1: any time, killzones ★; you also trade London (video 7) | Keep yours; profile ★ applies to NY |
+| M15 inside the 7-hour candle; H1→M5; M30→M3 | 1.7 A pairs W1→D1/H4, D1→H1/M15, H4→M15/M5, H1→M15/M5 | **New pairs: proposal Y17** |
+| Trade the stronger of the correlated pair | 1.7 B SMT | **Part of Y17** |
+| SMT makes a protected swing | Y4 | Same |
+| C2 / C3 closures, CISD, protected swing stop, 2R | 1.5, Y12, 1.7 A, Y3 | Same |
+
+### Proposal Y14: relevant swings and failure swings (D1 bias)
+- **Failure swing (D1):** a daily low L2 that comes back to within **0.25 × D1 ATR** of an earlier
+  daily low L1 *without trading below it*, after price had moved away from L1 by at least
+  **1 × D1 ATR**. L1 is then the **relevant low**; the pair is a failure swing.
+- **Relevant swing:** an untaken D1 swing in the last 30 days that is not itself the second leg
+  of a failure swing.
+- **Filter:** no setup trades *away* from a failure swing (bullish off failure-swing lows,
+  bearish off failure-swing highs). Exception: an SMT partner broke its level (divergence).
+- **Valid manipulation:** a sweep of a relevant swing with a close back into the range, whose
+  new extreme is **not** within 0.25 × D1 ATR of another daily low to the left.
+- **Use:** becomes the main D1 bias input in 1.2 alongside CRT; failure swings are also DOL
+  targets. All numbers are tuned in Phase 4 and checked on the review charts first.
+
+### Proposal Y15: tradable day types
+- Each day is labelled on the alert as **small-wick reversal**, **continuation**, or
+  **not tradable** (deep run from the open, or the previous-day 50% invalidation broken).
+- *Small wick:* the run from the day's open to the relevant swing is at most **0.3 × D1 ATR**.
+- *Continuation invalidation:* 50% between yesterday's close and its opposing extreme.
+- "Not tradable" days: setups are **alert only** (like counter-trend ones); Phase 4 measures
+  whether skipping them helps.
+
+### Proposal Y16: 7-hour daily profile (replaces the profile part of Y10)
+- Build 7-hour candles at **18:00, 01:00, 08:00 New York** (from H1/M1 data, daylight saving
+  handled; MT5 has no 7-hour chart, so we build them like M5/M15).
+- After 08:00, classify the day: **18 reversal / 01 reversal / 08 reversal / no profile**, plus
+  the 50% session invalidation for the continuation profiles.
+- **Use:** New York setups in the profile's direction get a ★; setups against an active profile
+  are alert only. Phase 4 also tests the profile as a requirement for New York trades.
+- Y10's midnight-open ★ stays. Y10's London-sweeps-Asia rule is now the "01 reversal".
+
+### Proposal Y17: extra timeframe pairs and the stronger asset
+- **New pairs:** 7-hour → M15 (the 08:00 candle, pre-09:30), **M30 → M3**, and H1 → M5
+  (already in your list). M3 and M30 are built from M1 like M5/M15.
+- **Stronger asset:** for NAS100/US30 (and EURUSD/GBPUSD), if a C2/C3 closure or sweep printed on
+  one of the pair only, the setup is valid on the one showing strength; the alert says so.
+
+---
+
+## Sign-off list: every proposal from the nine videos
+
+| # | Proposal | Type | Where in the spec |
+|---|---|---|---|
+| Y1 | PSP: different-colour close vs SMT partner on C1/C2 → ★ | New ★ | 1.7 F |
+| Y2 | Refined entry: retrace into a key level, then a CISD one timeframe lower | Phase 4 entry method | 3.3 |
+| Y3 | Fixed 2R target | Phase 4 target method | 1.9 / 4.2 |
+| Y4 | Protected swings: *candidate* → *confirmed* by the close through; SMT and FVG as sources | Rule change | 1.10 |
+| Y5 | Trail the stop to each new confirmed protected swing | Phase 4 management test | 4.3 |
+| Y6 | Manipulation-leg projections (−1, −2/−2.5, −4/−4.5): ★, runner fallback, Phase 4 | New ★ + fallback | 1.9 / 4.2 |
+| Y7 | Take profit a buffer before the level | Phase 4 test | 4.2 |
+| Y8 | **OTE (0.62–0.79, limit at 0.705)** on the confirmation leg = primary retrace entry; ★ when a PD array overlaps | Rule change | 3.3 / 4.1 |
+| Y9 | **AMD = range CRT** (Asia range or consolidation; IFVG / OTE / CISD entries) | New model | 1.5–1.7 |
+| Y10 | Midnight open ★ (profile part moved to Y16) | New ★ | 1.2 / 5.1 |
+| Y11 | Killzones per market (indices NY AM 08:30–11:00, NY PM, London close, Silver Bullet) | Rule change | 5.1 |
+| Y12 | **Candle 3 closure** as a second CRT formation | New formation | 1.5 |
+| Y13 | HTF key level required vs ★: test both | Phase 4 test | 1.5 / 1.7 F |
+| Y14 | **Relevant swings / failure swings** as D1 bias + "never trade away from failure swings" | New bias input + filter | 1.2 / 1.9 |
+| Y15 | Tradable day types (small-wick reversal / continuation / not tradable) | New label + filter | 1.2 |
+| Y16 | **7-hour daily profile** (18 / 01 / 08 reversal) for New York setups | New ★ / filter | 1.2 / 5.1 |
+| Y17 | New timeframe pairs (7h→M15, M30→M3) + trade the stronger asset | Rule change | 1.7 A / B |
+
+Everything marked "Phase 4" is tested, not assumed. The detectors are built in Phase 2 steps
+4 (structure, Y4), 7 (liquidity, Y14), 8 (sessions, OTE, profiles: Y8, Y10, Y11, Y16) and 9
+(CRT, AMD, SMT, PSP, projections: Y1, Y6, Y9, Y12, Y17).
