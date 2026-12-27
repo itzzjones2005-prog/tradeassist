@@ -1,8 +1,37 @@
 # Shared settings. Values come from docs/STRATEGY_SPEC.md.
 broker: Deriv
+# Deriv's MT5 server clock is UTC (GMT+0), confirmed by the Phase 1 terminal probe (2026-12-27).
+server_utc_offset_hours: 0
+
+# Instruments that get signals (confirmed 2026-12-27).
 symbols: [EURUSD, GBPUSD, USDJPY, XAUUSD, US30, NAS100]
-# Map standard names to Deriv's MT5 names in Phase 1 (e.g. US30 -> "Wall Street 30").
-symbol_map: {}
+# Data only: SMT partners (spec 1.7 B), never traded.
+partners: [XAGUSD, US500, DXY]
+
+# Standard name -> Deriv MT5 name. Names not listed are the same on Deriv.
+symbol_map:
+  US30: Wall Street 30
+  NAS100: US Tech 100
+  US500: US SP 500
+  DXY: DXYUSD
+
+# Timeframes the engine uses (spec 1.1, 1.7 A, 6.4).
+timeframes: [M1, M5, M15, H1, H4, D1, W1]
+
+# Price history stored on this PC (folder is git-ignored).
+spreads:
+  folder: data/spreads
+  interval_seconds: 5     # one live bid/ask sample per symbol every 5 s while its market is open
+
+history:
+  folder: data/history
+  # Downloaded from the broker. M5 / M15 are built from M1 so every timeframe lines up exactly.
+  download:
+    M1: "2020-01-01"
+    H1: "2010-01-01"
+    H4: "2010-01-01"
+    D1: "2010-01-01"
+    W1: "2010-01-01"
 
 risk:
   risk_per_trade_pct: 1.0      # 5.4

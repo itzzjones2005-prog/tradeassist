@@ -13,7 +13,7 @@ secrets*.yaml
 config/local*.yaml
 
 # Market data (large, re-downloadable)
-data/
+/data/
 *.parquet
 *.sqlite
 *.db

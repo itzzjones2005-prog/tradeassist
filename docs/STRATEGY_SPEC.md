@@ -477,6 +477,18 @@ A new entry is allowed if a fresh M1 FVG retrace forms in the surprise direction
 - **Go live** only if, after costs, average result per trade is positive *and* the worst losing streak fits within the 5.4 limits.
 - **Switch off** if the live results later fall below the demo results by a wide margin (reviewed monthly).
 
+### 6.9a Release data: semi-manual [CONFIRMED 2026-12-27]
+Forex Factory's free weekly calendar file has event, time, impact, forecast and previous, but **no actual figure**, and scraping the website is ruled out. So the model works semi-manually:
+1. **Ahead of each traded event** (e.g. the day before, and again 1 hour and 15 minutes before), an alert with:
+   - the event, time, forecast and previous
+   - affected symbols, and which one would be traded (6.3, one instrument per event)
+   - the **beat / miss playbook**: what the surprise thresholds are, and what direction each outcome means for each symbol
+   - whether a beat or a miss would align with the current D1 / H4 bias (aligned = tradable; against = alert only)
+   - the key levels to watch: pre-news range, nearest liquidity on both sides
+   - for multi-part releases, which parts must agree (e.g. NFP jobs, unemployment, wages)
+2. **At the release**, you enter the actual figure(s), or confirm beat / miss / mixed, with one click.
+3. The engine then scores the surprise (6.2), applies the filters (6.3) and shows the M1 setup (6.4).
+
 ### 6.10 Building notes for Phase 5
 - **Speed:** a retail system can't win the first-second race; this model trades the first minutes, after the spike candle closes.
 - **Data:** Forex Factory has no official API and scraping may breach its terms; Phase 5 chooses a proper calendar / release feed, with history to set the surprise sizes in 6.2.
