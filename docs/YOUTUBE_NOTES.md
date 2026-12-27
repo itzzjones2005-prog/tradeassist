@@ -251,3 +251,73 @@ example 0.1 × ATR, or the spread) with one exactly at it.
 ### Open questions for you
 8. Do you already use Fibonacci projections for targets? If so, which levels?
 9. Does my "large leg" rule (−2 beyond the day's ATR) match how you'd judge it?
+
+---
+
+## Video 5: "Optimal Trade Entry (OTE): ICT Concepts"
+Source: TTrades, youtube.com/watch?v=1YRs4Z1lMws (13 min, 12 Sep 2023, 527k views). Read from
+the English transcript. A free blog/PDF is linked in the description (not read yet).
+**You told me you use this a lot for entries and that it is an essential part of your strategy.**
+
+### What he teaches
+- **The leg:** take a swing high and a swing low (a range made by displacement) and draw a
+  Fibonacci retracement over it: for a sell from the high to the low, for a buy from the low
+  to the high.
+- **Levels:** 0 and 1 (the ends), **0.5** (the premium/discount line), and the **OTE zone from
+  0.62 to 0.79**, with **0.705** as its middle.
+- **Use:** after the leg, wait for price to retrace into the OTE zone, then sell (or buy) there,
+  or use it as the place to look for a lower-timeframe entry. The target is the liquidity
+  beyond the leg (e.g. sell-side liquidity under the low).
+- **Tracking the leg:** while the move is still running he keeps re-anchoring to each new
+  extreme. The leg is only set once price starts to retrace.
+- **Best when a PD array lines up inside the zone:** an FVG, an order block (if the OB's open
+  isn't inside the OTE, he uses the OB's **mean threshold**, 50% of its body), a breaker, a
+  volume imbalance. Overlapping confluences = the point of interest.
+- **Nesting:** an OTE on the higher timeframe (e.g. D1 leg), then on the lower timeframe the
+  move out of it makes a new leg with its own OTE (H1), and so on down (H1 → M5 → M1 in his
+  gold example, ending in an M1 order block inside an M5 FVG).
+- **Entry level:** ideally a limit at **0.705**; "if I really want to be in" at **0.62**.
+- **Stop:** beyond the leg's swing (the 1 level). **Target:** liquidity; his examples were 3R
+  and 3.4R.
+- **Killzone:** in the gold example he ignored a tap into the OTE outside his killzone and only
+  took the one inside it.
+- Example 2 also uses the projections from video 4: the −2 to −2.5 band lined up with
+  failure swings, giving him confidence in the target.
+
+### Compared with your spec
+
+| His idea | Your spec | Verdict |
+|---|---|---|
+| **OTE zone 0.62 to 0.79, entry at 0.705** | not in the spec | **New: proposal Y8** |
+| Retrace entry after the displacement move | 3.3 retrace entry: limit at the near edge of the FVG (or OB) left by the confirmation move | Same idea, different location |
+| PD array inside the zone (FVG, OB mean threshold, breaker) | 2.3 OB 50% = key level; 2.4 FVG; 2.5 breakers | Same building blocks |
+| 0.5 = premium/discount | 1.5 booster "premium/discount extreme"; Phase 2 step 8 | Same |
+| Stop beyond the leg's swing | 4.1: protected swing, and the retrace stop is never further than it | Same |
+| Only within the killzone | 5.x: any time, killzone = ★ | Yours is looser; fine for alerts |
+| Nested OTEs down the timeframes | close to Y2 (refined entry, video 2) | Fits Y2 |
+| Daily open as a level; "TGIF" Friday setup | not in spec | Parked |
+
+### Proposal Y8: OTE as part of the entry
+- **The leg:** for a CRT, from the protected swing (C2's sweep extreme) to the extreme of the
+  confirmation move (1.7 A). It is re-anchored while that move makes new extremes, and fixed
+  once a candle closes back against it (the retrace has begun). S/R and S&D setups use the
+  same rule with the sweep or zone extreme as the start.
+- **Zone:** 0.62 to 0.79 of that leg; 0.5 is the premium/discount line.
+- **Entry location, in order:**
+  1. a PD array **inside** the OTE zone (the confirmation move's FVG, an OB's mean threshold,
+     a breaker): limit at the part of it that sits in the zone;
+  2. no PD array in the zone: limit at **0.705**.
+- **Stop:** beyond the leg's start (the protected swing) + buffer, as in 4.1 today. With entry
+  at 0.705 and the stop at 1, the risk is about 0.3 of the leg, so the leg's own extreme is
+  already about 2.4R away. That helps your strict 1:2 filter.
+- **Grading:** an OTE + PD array overlap = ★ ("OTE confluence").
+- **Status:** you called it essential, so I'd make it the **primary retrace entry** in 3.3,
+  replacing "near edge of the FVG". The current FVG-edge entry stays as a Phase 4 comparison,
+  along with entering at 0.62 vs 0.705.
+- **Built in:** Phase 2 step 8 (with premium/discount), using the swing and FVG primitives.
+
+### Open questions for you
+10. Which leg do you draw the OTE on: the confirmation move after the sweep (my proposal), or a
+    bigger higher-timeframe leg?
+11. Do you enter with a limit at 0.705 (or 0.62), or wait for a lower-timeframe confirmation
+    inside the zone first?
