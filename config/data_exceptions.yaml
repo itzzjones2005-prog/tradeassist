@@ -44,3 +44,11 @@ reviewed_spikes:
   - {symbol: USDJPY, tf: M1, time: "2023-10-25 17:06", note: "no event found; normal spread, kept as recorded"}
   - {symbol: USDJPY, tf: M1, time: "2026-07-08 09:04", note: "no event found; normal spread, kept as recorded"}
   - {symbol: US500,  tf: M1, time: "2024-09-13 14:00", note: "no event found; kept as recorded"}
+  # found on M5 / M15 (built from M1)
+  - {symbol: XAUUSD, tf: M5,  time: "2023-11-12 23:30", note: "thin Sunday reopen, spreads 6-11x before it"}
+  - {symbol: XAUUSD, tf: M15, time: "2023-11-12 23:30", note: "thin Sunday reopen, spreads 6-11x before it"}
+  - {symbol: XAGUSD, tf: M5,  time: "2020-03-16 14:35", note: "Covid crash week, silver collapsing"}
+  - {symbol: USDJPY, tf: M5,  time: "2026-05-14 04:05", note: "mild (16x), normal spread, kept as recorded"}
+  - {symbol: USDJPY, tf: M5,  time: "2023-02-09 05:45", note: "mild (16x), normal spread, kept as recorded"}
+  - {symbol: USDJPY, tf: M5,  time: "2026-05-05 09:00", note: "mild (15x), normal spread, kept as recorded"}
+  - {symbol: USDJPY, tf: M15, time: "2026-06-22 14:00", note: "mild (16x), normal spread, kept as recorded"}

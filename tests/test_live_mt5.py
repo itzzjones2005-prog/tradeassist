@@ -53,3 +53,27 @@ def test_live_spread_sample_has_no_failures():
         res = SpreadRecorder(conn, SpreadStore(d), list(sm.all)).sample()
     assert not res.failed
     assert sorted(res.recorded + res.closed) == sorted(sm.all)
+
+
+def test_built_m5_m15_match_the_brokers_own():
+    """M5/M15 built from stored M1 must equal MT5's own candles (one recent stored week)."""
+    import numpy as np
+    import pandas as pd
+    from tradeassist.config import ROOT
+    from tradeassist.data.history import HistoryStore
+    settings = load_settings()
+    sm = SymbolMap.from_settings(settings)
+    store = HistoryStore(ROOT / settings["history"]["folder"])
+    cols = ["open", "high", "low", "close", "tick_volume", "spread"]
+    with MT5Connector(sm, settings["server_utc_offset_hours"]) as conn:
+        for sym in sm.all:
+            for tf in ("M5", "M15"):
+                mine = store.load(sym, tf)
+                if mine.empty:
+                    pytest.skip(f"{sym} {tf} not built yet: run the history download")
+                b = mine.index[-1].normalize() - pd.Timedelta(days=1)
+                a = b - pd.Timedelta(days=7)
+                mine = mine[(mine.index >= a) & (mine.index < b)]
+                ref = conn.candles(sym, tf, a.to_pydatetime(), b.to_pydatetime())
+                assert mine.index.equals(ref.index), (sym, tf)
+                assert np.allclose(mine[cols].to_numpy(float), ref[cols].to_numpy(float), rtol=1e-7, atol=0), (sym, tf)

@@ -332,5 +332,5 @@ def load_reviewed_spikes(path, symbol: str, tf: Timeframe) -> set[pd.Timestamp]:
 
 
 # which stored timeframe each one is rebuilt from
-REBUILD_FROM = {Timeframe.H1: Timeframe.M1, Timeframe.H4: Timeframe.H1,
+REBUILD_FROM = {Timeframe.M5: Timeframe.M1, Timeframe.M15: Timeframe.M1, Timeframe.H1: Timeframe.M1, Timeframe.H4: Timeframe.H1,
                 Timeframe.D1: Timeframe.H1, Timeframe.W1: Timeframe.D1}

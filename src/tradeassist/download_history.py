@@ -2,6 +2,7 @@
 
 Safe to re-run any time: complete periods already on disk are skipped.
 Options:  --symbols EURUSD XAUUSD   --timeframes M1 H1   --quiet
+M5 and M15 are then built from M1 (only when M1 is part of the run).
 """
 import argparse
 import time
@@ -10,6 +11,7 @@ from datetime import datetime, timezone
 from .config import ROOT, load_settings
 from .data.history import HistoryStore, download
 from .data.mt5_connector import MT5Connector, MT5Error
+from .data.resample import DERIVED, build_derived
 from .data.symbols import SymbolMap
 
 
@@ -42,6 +44,11 @@ def main(argv=None):
                 span = f"{r.first:%Y-%m-%d} -> {r.last:%Y-%m-%d %H:%M}" if r.first is not None else "no data"
                 print(f"  {sym:<7} {tf:<3}  new periods {r.fetched:>3}  skipped {r.skipped:>3}  "
                       f"candles written {r.candles:>9,}   stored: {span}")
+            if "M1" in a.timeframes:
+                for tf in DERIVED:                       # M5 / M15 are built from M1, not downloaded
+                    b = build_derived(store, sym, tf)
+                    print(f"  {sym:<7} {tf.value:<3}  built from M1: {b.built:>3} months rebuilt, "
+                          f"{b.skipped:>3} up to date, candles written {b.candles:>9,}")
     print(f"\nDone in {time.time() - t0:.0f}s." + (f" {len(failed)} failed: re-run to resume." if failed else " Everything up to date."))
     return rows
 

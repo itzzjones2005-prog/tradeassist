@@ -17,7 +17,7 @@ from .data.symbols import SymbolMap
 from .data.timeframes import Timeframe
 from .data.validate import REBUILD_FROM, holiday_dates, load_known_holes, load_reviewed_spikes, validate
 
-ORDER = [Timeframe.M1, Timeframe.H1, Timeframe.H4, Timeframe.D1, Timeframe.W1]
+ORDER = [Timeframe.M1, Timeframe.M5, Timeframe.M15, Timeframe.H1, Timeframe.H4, Timeframe.D1, Timeframe.W1]
 
 
 def main(argv=None) -> int:

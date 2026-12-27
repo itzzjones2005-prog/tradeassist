@@ -30,6 +30,8 @@ The scanner already built is a **prototype only**. We will rebuild it properly, 
 - ✅ Step 2: resumable history download. 9 symbols, about 16 million candles. M1 from 2020 (indices from Jan 2024, DXY from Jul 2025); H1 to W1 from 2010–2011.
 - ✅ Step 3: data validation (`python -m tradeassist.validate_history`). All 45 series PASS. H1, H4, D1 and W1 match candles rebuilt from the lower timeframe exactly. Every gap is explained: weekends, holidays, session breaks, the rollover hour, or a known broker hole listed in `config/data_exceptions.yaml` (the backtester will skip those). Unusual wick candles were reviewed and kept as recorded.
 - ✅ Step 4: live spread recorder (`scripts/record_spreads.bat`, or `python -m tradeassist.record_spreads`; `--summary` compares live vs history). Read-only, skips closed markets, saves to `data/spreads/`. History already has MT5's lowest spread per minute; one week of live samples will calibrate the real "normal spread" per hour.
+- ✅ Step 5: M5 and M15 built from M1 with MT5's own rules (volume summed, lowest spread), rebuilt automatically after each download. Checked against MT5's own M5/M15 candles: identical in every tested month (Mar 2020, Jun 2024, Nov 2026), about 150,000 candles. Validation: all 63 series (9 symbols × 7 timeframes) PASS.
+- **Exit gate: met.** Still running in the background: one week of live spread recording, to calibrate "normal spread" (reviewed when Phase 2 starts).
 
 ## Phase 2: Technical primitives
 **Goal:** every building block is correct on its own.
