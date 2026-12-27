@@ -321,3 +321,12 @@ the English transcript. A free blog/PDF is linked in the description (not read y
     bigger higher-timeframe leg?
 11. Do you enter with a limit at 0.705 (or 0.62), or wait for a lower-timeframe confirmation
     inside the zone first?
+
+### Your answers (27 Dec 2026)
+- **Leg:** the confirmation move, from the protected swing to the confirmation move's extreme
+  (as proposed).
+- **Entry:** mostly a **limit at 0.705**, sometimes you wait for a lower-TF confirmation inside
+  the zone first.
+- So Y8 becomes: primary = limit at 0.705 (or the PD array inside the zone); Phase 4 also tests
+  "wait for a lower-TF CISD inside the OTE" against it (that is proposal Y2 started from the
+  OTE zone), plus 0.62 and the old FVG-edge entry.
