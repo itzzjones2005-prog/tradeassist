@@ -30,3 +30,15 @@ def test_spec_is_signed_off():
     for section in range(1, 6):
         assert f"## {section}." in spec
     assert "[OPEN]" not in spec.split("\n", 3)[3], "spec still has open items"
+
+
+def test_no_code_file_is_git_ignored():
+    """Guards against a .gitignore rule hiding source code (it happened once with 'data/')."""
+    import shutil
+    import subprocess
+    if shutil.which("git") is None or not (ROOT / ".git").exists():
+        return
+    files = [str(p.relative_to(ROOT)) for d in ("src", "tests") for p in (ROOT / d).rglob("*.py")
+             if "__pycache__" not in p.parts]
+    out = subprocess.run(["git", "check-ignore", *files], cwd=ROOT, capture_output=True, text=True)
+    assert out.stdout.strip() == "", f"git ignores these code files: {out.stdout.split()}"
