@@ -549,3 +549,8 @@ does better becomes the rule. Until then, the alert shows "no key level" clearly
 ### Open questions for you
 15. Do you already trade the candle 3 closure, or only the candle 2 closure?
 16. Do you skip a setup that has no higher-TF key level (as he does)?
+
+### Your answers (27 Dec 2026)
+- **Candle 3 closure:** you trade **both** C2 and C3 closures, so Y12 adds the C3 closure as a
+  full second CRT formation, not just an alert.
+- **Key level:** test both ways in Phase 4 (Y13 as proposed); the better version becomes the rule.
