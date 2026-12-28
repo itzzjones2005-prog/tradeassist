@@ -275,20 +275,25 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 - A test = price trades into the proximal edge after having left the zone.
 - Broken = a body close beyond the distal edge.
 
-### 2.3 Order blocks [CONFIRMED]
-**Definition** [CONFIRMED]: the last opposite candle before a displacement move (1.11) that breaks structure (1.3).
-- Bullish OB: the last down candle before a displacement rally that makes a BOS/CHoCH. Bearish: the mirror image.
-- If several opposite candles sit in a row before the move, the **last** one is the OB.
-- Timeframes: the same as S&D (2.2).
+### 2.3 Order blocks [CONFIRMED; CHANGED 2026-12-28 to match the TTrades drawings, PDFs 32 and 35]
+**Definition** (bullish; bearish is the mirror image): a **down candle that a later candle closes above
+the open of**, within 3 candles (est.). It is the last down candle before that close, and no candle in
+between closes below its low. It counts as an OB when:
+- **at a sweep**: the OB candle, or the candles just before it up to the confirming close, swept a
+  swing low (his "important level"); or
+- **continuation**: no sweep, but in the direction of the current structure (last BOS / CHoCH). Shown
+  separately; Phase 4 tests whether they earn a place.
+(Replaces the earlier "last opposite candle before a displacement move that breaks structure".)
 
-**One zone, two labels** [CONFIRMED]: OBs and S&D "last opposite candle" zones are detected **once**. If the move also broke structure, the zone is tagged **OB**; otherwise it is an S&D zone only. This prevents duplicate signals.
+**Lines** [as he draws them]: **entry line = the OB candle's open**; **mean threshold = 50% of its body**
+(open to close); far end = its low (the OB stop).
 
-**Zone** [CONFIRMED]: the full OB candle, wick to wick. Its **50% level (mean threshold)** is the key level.
-
-**Use and invalidation** [CONFIRMED: used up after the first touch]
-- Only the **first touch** after the OB forms is tradable. After that it is mitigated and removed.
-- On that touch, a body close beyond the 50% level = the OB failed (no trade, or exit).
-- A body close beyond the far end of the OB candle = the OB is broken. It becomes a **breaker block** only if the conditions in 2.5 are met.
+**Use and invalidation**
+- Only the **first touch** after the OB is confirmed is tradable. After that it is mitigated and removed.
+- From that touch on, a **body close below the mean threshold** = the OB failed (no trade, or exit).
+- A body close below its low = the OB is broken. It becomes a **breaker block** only if the conditions
+  in 2.5 are met.
+- S&D "last opposite candle" zones (2.2) are kept as S&D zones; they are not also tagged OB.
 
 ### 2.4 Fair value gaps (FVG): TTrades model [CONFIRMED 2026-12-28, replaces the earlier 2.4]
 Source: TTrades video "Understanding Fair Value Gaps", its PDF, and his two inversion PDFs (notes:
@@ -389,7 +394,7 @@ space between them (at candle 2) is the FVG.
 
 All four steps are required. A plain body close through an OB, without the sweep or without displacement + BOS, is just a broken OB (2.3), not a breaker.
 
-**Zone:** the full original OB candle, wick to wick; its **50% level must hold**, as for order blocks.
+**Zone** [changed 2026-12-28, PDF 33]: the **run of up candles that made the high** (bearish: the down candles that made the low), wick to wick; its **50% level must hold**.
 **Use:** tradable on the **first retest only**, then removed. On that retest, a body close beyond the 50% level = failed.
 **Timeframes:** the same as order blocks (2.3).
 
@@ -736,11 +741,12 @@ review charts and in Phase 4.
   is backtested on both, and you are shown the result. Nothing changes unless you decide so then.
 
 ### 8.2 Order-block family (Y22) [CONFIRMED]
-- **OB entry line** = the open of the OB candle (zone and 50% rule in 2.3 unchanged).
+- **OB entry line** = the open of the OB candle; mean threshold = 50% of its body (2.3, changed 2026-12-28).
 - **Mitigation block:** low → high → **higher** low (no sweep, a failure swing) → break of the high;
   zone = the up-candles that made the high (bear: mirror). Same first-touch and 50% rules as an OB.
-- **Propulsion block:** a candle that trades into an OB and pushes away; line at its open, mean
-  threshold = 50% of its body; a body close back past it = failed.
+- **Propulsion block** [changed 2026-12-28, PDF 35]: a **new order block that forms inside an earlier,
+  untouched OB** (bullish: a down candle trading into the OB, then a close above its open); line at
+  its open, mean threshold = 50% of its body; a body close back past it = failed.
 - Both join the PD-array list (1.2 item 2 / 1.7 A). **Unicorn** = breaker overlapping an FVG → ★.
 
 ### 8.3 Time-level opens (Y23) [CONFIRMED as ★]

@@ -7,33 +7,53 @@ from tradeassist.primitives.structure import market_structure
 from test_structure import ROWS, SET, frame, walk
 
 
-def run():
-    df = frame(ROWS)
+def run(rows=ROWS):
+    df = frame(rows)
     atr = pd.Series(1.0, index=df.index)
     return df, blocks(df, BlockSettings(structure=SET), atr=atr)
 
 
-def test_bullish_order_block_is_last_down_candle_before_the_break():
-    df, b = run()
-    ob = b[(b.type == "ob") & (b.kind == "bull")].iloc[0]
-    assert ob.candle_time == df.index[12] and ob.known_at == df.index[13]
-    assert (ob.top, ob.bottom, ob.mid, ob.entry) == (109.8, 107, 108.4, 109.5)
-    assert ob.touched_at == df.index[16] and ob.failed_at == df.index[16] and ob.broken_at == df.index[16]
+# swing high 110 (candle 4) and low 100.5 (candle 8) from ROWS; then:
+SWEEP = list(ROWS[:11]) + [
+    (108, 110.6, 107.8, 109.6),     # 11: up candle wicks above 110 and closes back below: sweep
+    (109.6, 109.7, 106.5, 106.8),   # 12: closes below the open of 11 -> bearish OB at 11
+    (106.8, 107.5, 105, 105.3),     # 13
+    (105.3, 108.3, 105.1, 108.1),   # 14: retrace up into the OB's open line (108) -> first touch
+    (108.1, 108.2, 104, 104.2),     # 15: closes below 14's open -> propulsion block at 14
+]
 
 
-def test_bearish_breaker_after_a_sweep():
+def test_order_block_at_a_sweep_is_a_line_at_its_open():
+    df, b = run(SWEEP)
+    ob = b[(b.type == "ob") & (b.kind == "bear")]
+    assert len(ob) == 1
+    r = ob.iloc[0]
+    assert r.why == "sweep" and r.candle_time == df.index[11] and r.known_at == df.index[12]
+    assert r.entry == 108 and r["mid"] == 108.8 and r.top == 110.6      # open, 50% of body, far end = high
+    assert r.touched_at == df.index[14] and pd.isna(r.failed_at)
+
+
+def test_propulsion_block_forms_off_the_order_block():
+    df, b = run(SWEEP)
+    pb = b[b.type == "propulsion"]
+    assert len(pb) == 1
+    r = pb.iloc[0]
+    assert r.kind == "bear" and r.candle_time == df.index[14] and r.parent_time == df.index[11]
+    assert r.entry == 105.3 and abs(r["mid"] - 106.7) < 1e-9
+
+
+def test_no_order_block_without_sweep_or_trend():
+    df, b = run(SWEEP)
+    assert not ((b.type == "ob") & (b.kind == "bull")).any()      # candle 13 -> 14: no sweep, no trend yet
+
+
+def test_bearish_breaker_is_the_run_of_down_candles_before_the_rally():
     df, b = run()
     br = b[b.type == "breaker"]
     assert len(br) == 1
     r = br.iloc[0]
-    assert r.kind == "bear" and r.candle_time == df.index[7] and r.known_at == df.index[18]
-    assert (r.top, r.bottom) == (103.5, 101)
-
-
-def test_bearish_order_block_uses_the_start_of_the_multi_candle_move():
-    df, b = run()
-    ob = b[(b.type == "ob") & (b.kind == "bear")].iloc[0]
-    assert ob.candle_time == df.index[14]
+    assert r.kind == "bear" and r.why == "swept the high" and r.known_at == df.index[18]
+    assert r.candle_time == df.index[5] and r.candles == 3 and (r.top, r.bottom) == (108.5, 101)
 
 
 def test_properties_and_state_on_random_walk():

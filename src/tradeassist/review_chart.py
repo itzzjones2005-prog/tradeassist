@@ -206,51 +206,56 @@ STRUCTURE_NOTES = ("<b>M arrows</b> = major swings: sized swings (2 × ATR) that
                    "until a body closes beyond it. Every event appears on the candle where it became known.")
 
 
-BLOCK_STYLE = {  # type: (label, bull colour, bear colour, on by default)
-    "ob": ("Order blocks", "#1e88e5", "#e53935", True),
-    "breaker": ("Breakers (★ = unicorn)", "#00897b", "#8e24aa", True),
-    "mitigation": ("Mitigation blocks", "#7cb342", "#fb8c00", False),
-    "propulsion": ("Propulsion blocks", "#3949ab", "#d81b60", False),
-}
+BLOCK_LAYERS = [  # (label, filter, bull colour, bear colour, on by default, marker text)
+    ("Order blocks at a sweep", lambda x: (x.type == "ob") & (x.why == "sweep"), "#1e88e5", "#e53935", True, "OB"),
+    ("Propulsion blocks", lambda x: x.type == "propulsion", "#3949ab", "#d81b60", True, "PB"),
+    ("Breakers (★ = unicorn)", lambda x: x.type == "breaker", "#00897b", "#8e24aa", True, "BRK"),
+    ("Mitigation blocks", lambda x: x.type == "mitigation", "#7cb342", "#fb8c00", False, "MIT"),
+    ("Continuation order blocks", lambda x: (x.type == "ob") & (x.why == "continuation"), "#64b5f6", "#ef9a9a", False, "OB"),
+]
 
 
 def block_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer]:
     bl = blocks(df)
     last = df.index[-1]
     fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
-    lo, hi = df.loc[a:b].low.min(), df.loc[a:b].high.max()
-    pad = 3 * (df.loc[a:b].high - df.loc[a:b].low).mean()
-    bl = bl[(bl.known_at >= a) & (bl.known_at < b) & (bl.top >= lo - pad) & (bl.bottom <= hi + pad)]
+    win = df.loc[a:b]
+    pad = 3 * (win.high - win.low).mean()
+    bl = bl[(bl.known_at >= a) & (bl.known_at < b) & (bl.top >= win.low.min() - pad) & (bl.bottom <= win.high.max() + pad)]
     layers = []
-    for typ, (label, cu, cd, on) in BLOCK_STYLE.items():
-        part = bl[bl.type == typ]
+    for label, pick, cu, cd, on, tag in BLOCK_LAYERS:
+        part = bl[pick(bl)]
         boxes, marks, rows = [], [], []
         for _, r in part.iterrows():
             col = cu if r.kind == "bull" else cd
             ends = [e for e in (r.touched_at, r.broken_at) if pd.notna(e)]
             end = min(ends) if ends else last
-            start = r.known_at if typ in ("breaker", "mitigation") else r.candle_time
-            boxes.append(Box(start, max(end, start), r.top, r.bottom, col, mid=r.mid))
-            txt = ("★" if r.unicorn else "") + {"ob": "OB", "breaker": "BRK", "mitigation": "MIT", "propulsion": "PB"}[typ]
+            if r.type in ("ob", "propulsion"):      # his drawing: a line at the open, dotted 50% of the body
+                boxes.append(Box(r.candle_time, end, r.entry, r.entry, col))
+                boxes.append(Box(r.candle_time, end, r["mid"], r["mid"], col, dashed=True))
+            else:                                   # breaker / mitigation: the zone box from its candles
+                boxes.append(Box(r.candle_time, end, r.top, r.bottom, col, mid=r["mid"]))
             marks.append(Marker(r.candle_time, "belowBar" if r.kind == "bull" else "aboveBar", col,
-                                "arrowUp" if r.kind == "bull" else "arrowDown", txt))
-            rows.append({"block candle (UTC)": fmt(r.candle_time), "side": r.kind, "top": round(r.top, 5), "bottom": round(r.bottom, 5),
-                         "50%": round(r.mid, 5), "entry (open)": round(r.entry, 5), "known (UTC)": fmt(r.known_at),
-                         "first touch": fmt(r.touched_at), "failed (close past 50%)": fmt(r.failed_at),
-                         "broken": fmt(r.broken_at), "unicorn": "★" if r.unicorn else ""})
+                                "arrowUp" if r.kind == "bull" else "arrowDown", ("★" if r.unicorn else "") + tag))
+            rows.append({"block candle (UTC)": fmt(r.candle_time), "side": r.kind, "why": r.why,
+                         "entry line": round(r.entry, 5), "50%": round(r["mid"], 5),
+                         "far end": round(r.bottom if r.kind == "bull" else r.top, 5),
+                         "known (UTC)": fmt(r.known_at), "first touch": fmt(r.touched_at),
+                         "failed (close past 50%)": fmt(r.failed_at), "broken": fmt(r.broken_at),
+                         "off OB (UTC)": fmt(r.parent_time), "unicorn": "★" if r.unicorn else ""})
         layers.append(Layer(label, marks, rows, on, boxes))
     return layers
 
 
-BLOCK_NOTES = ("<b>Order block (OB)</b>: the last opposite candle before a strong move that broke structure "
-               "(blue = bullish, red = bearish). Box = the candle wick to wick, dotted line = its 50%. "
-               "<b>Breaker (BRK)</b>: the old opposite order block at a swing that was swept and then broken "
-               "through; <b>★</b> = unicorn (the breaker overlaps an FVG from the same move). "
-               "<b>Mitigation (MIT)</b>: like a breaker but the swing before it made a higher low / lower high "
-               "(no sweep). <b>Propulsion (PB)</b>: the candle that tapped an OB on its first touch and pushed away; "
-               "50% line = half its body. Breaker and mitigation boxes start where they became known (the arrow marks the candle). Boxes end at the first touch (only that touch is tradable) or when broken. "
-               "The table shows when each block failed (body close past its 50%) or broke.")
-
+BLOCK_NOTES = ("Drawn as in the TTrades PDFs. <b>Order block (OB)</b>: an opposite candle that a later candle closed past "
+               "the open of (bullish = a down candle, then a close above its open), here at a sweep of a swing. "
+               "<b>Solid line</b> = the candle's open (entry line), <b>dotted line</b> = 50% of its body (mean threshold: "
+               "a body close past it = failed). <b>Propulsion (PB)</b>: a new OB that forms when price trades into an "
+               "earlier OB. <b>Breaker (BRK)</b>: low, high, lower low that sweeps the low, then a strong close above the "
+               "high; the box is the run of up candles that made the high (bearish: mirror). <b>★</b> = unicorn (breaker "
+               "overlaps an FVG from the same move). <b>Mitigation (MIT)</b>: the same but the second low is higher "
+               "(no sweep). Tick <i>Continuation order blocks</i> for OBs with the trend but without a sweep. "
+               "Lines and boxes end at the first touch (only that touch is tradable) or when broken.")
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
