@@ -1,15 +1,15 @@
 """Market structure (spec 1.3, 1.7 A, 1.10, 7.1): sweeps, BOS / CHoCH, major swings, CISD,
 protected highs / lows.
 
-* Liquidity sweep: a wick beyond a known swing whose candle closes back inside. Also recorded
-  (as kind 'close') when a body closes beyond without displacement: the liquidity is taken, but it
-  is not a break.
-* Break (BOS / CHoCH): a candle BODY closes beyond a known swing as part of a displacement move
-  (1.11). The event is known when that displacement move is complete (its last candle). When one
-  move closes beyond several swings, one event is recorded with the furthest level; the others are
-  listed. BOS = in the direction of the last break; CHoCH = against it (the first break of a trend
-  change). The very first break in a series is labelled BOS.
-* Major swing (1.10): a sized swing that also took liquidity (its own candle traded beyond an earlier
+Swings are his 3-candle swing points (swings.py). No ATR anywhere in here (changed 2026-12-28).
+
+* Liquidity taken: the first candle that trades beyond a known swing. kind 'wick' = it closed back
+  inside (a sweep / manipulation); kind 'close' = it closed beyond (a breakout, and a break below).
+* Break (BOS / CHoCH): a candle closes beyond a known swing (his breakout). When one candle closes
+  beyond several swings, one event is recorded with the furthest level; the others are counted.
+  BOS = in the direction of the last break; CHoCH = against it. The very first break is a BOS.
+  `move_start` = first candle of the run of same-direction candles ending at the break.
+* Major swing (1.10): a swing that also took liquidity (its own candle traded beyond an earlier
   known swing on the same side) or that the move came from when structure broke (the most extreme
   opposite swing between the broken swing and the break). `major_at` = when that became known.
 * CISD (1.7 A): bullish = after a run of consecutive down candles, a candle closes above the open of
@@ -30,21 +30,18 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from .displacement import DisplacementSettings, displacement
-from .indicators import atr as _atr
 from .swings import SwingSettings, swings
 
 
 @dataclass(frozen=True)
 class StructureSettings:
     swings: SwingSettings = SwingSettings()
-    displacement: DisplacementSettings = DisplacementSettings()
-    max_active: int = 60          # known, unbroken swings tracked per side
+    max_active: int = 200          # known, unbroken swings tracked per side
 
 
 @dataclass
 class Structure:
-    swings: pd.DataFrame          # sized swings + major, major_reason, major_at, swept_at, broken_at
+    swings: pd.DataFrame          # swings + major, major_reason, major_at, swept_at, broken_at
     sweeps: pd.DataFrame
     breaks: pd.DataFrame
     cisd: pd.DataFrame
@@ -59,12 +56,9 @@ def _frame(rows, cols, index_col):
     return df.set_index(index_col, drop=False).rename_axis("time")
 
 
-def market_structure(df: pd.DataFrame, settings: StructureSettings = StructureSettings(),
-                     atr: pd.Series | None = None) -> Structure:
+def market_structure(df: pd.DataFrame, settings: StructureSettings = StructureSettings()) -> Structure:
     s = settings
-    a = _atr(df, s.swings.atr_period) if atr is None else atr
-    sw = swings(df, s.swings, atr=a).copy()
-    dmoves = displacement(df, s.displacement, atr=a)
+    sw = swings(df, s.swings).copy()
     idx = df.index
     o, h, l, c = (df[k].to_numpy(float) for k in ("open", "high", "low", "close"))
     n = len(df)
@@ -78,7 +72,6 @@ def market_structure(df: pd.DataFrame, settings: StructureSettings = StructureSe
     order = np.argsort(sw.known_pos.to_numpy(), kind="stable")
     price, kpos, spos = sw.price.to_numpy(float), sw.known_pos.to_numpy(int), sw.pos.to_numpy(int)
     kinds, times = sw.kind.to_numpy(), sw.time.to_numpy()
-    disp_end = {int(r.known_pos): (int(r.direction), int(r.start_pos)) for r in dmoves.itertuples()}
 
     took_liq = {"high": np.zeros(n, bool), "low": np.zeros(n, bool)}
     active = {"high": [], "low": []}        # row numbers into sw
@@ -102,48 +95,45 @@ def market_structure(df: pd.DataFrame, settings: StructureSettings = StructureSe
             if len(active[kind]) > s.max_active:
                 active[kind].pop(0)
             ptr += 1
-        # breaks: a displacement move ending on this candle
-        if i in disp_end:
-            d, j = disp_end[i]
-            side = "high" if d > 0 else "low"
-            best_close = c[j:i + 1].max() if d > 0 else c[j:i + 1].min()
-            hit = [r for r in active[side]
-                   if kpos[r] < i and
-                   (best_close > price[r] if d > 0 else best_close < price[r])]
-            # the closing candle must come after the swing was known
-            hit = [r for r in hit if any(
-                (c[k] > price[r] if d > 0 else c[k] < price[r]) and kpos[r] < k
-                for k in range(j, i + 1))]
-            if hit:
-                lead = max(hit, key=lambda r: price[r] * d)
-                kind = "CHoCH" if trend == -d else "BOS"
-                trend = d
-                for r in hit:
-                    broken_at[r] = idx[i]
-                    active[side].remove(r)
-                # the swing the move came from: most extreme opposite swing since the broken one
-                opp = "low" if d > 0 else "high"
-                ok = (kinds == opp) & (kpos <= i)
-                cands = np.flatnonzero(ok & (spos > spos[lead]) & (spos <= i))
-                if not len(cands):
-                    cands = np.flatnonzero(ok & (spos < i))[-1:]
-                origin = None
-                if len(cands):
-                    origin = int(cands[np.argmin(price[cands] * d)])
-                    mark_major(origin, "led to " + kind, i)
-                breaks.append((idx[i], d, kind, price[lead], sw.time.iat[lead], len(hit),
-                               idx[j], None if origin is None else sw.time.iat[origin], idx[i], i))
-        # sweeps / liquidity taken on this candle
-        for side, beyond, back in (("high", h[i], c[i]), ("low", l[i], c[i])):
-            for r in list(active[side]):
+        # liquidity taken on this candle (first candle beyond each swing)
+        for side, beyond in (("high", h[i]), ("low", l[i])):
+            for r in active[side]:
                 p = price[r]
                 if (beyond > p) if side == "high" else (beyond < p):
                     took_liq[side][i] = True
                     if pd.isna(swept_at[r]):
                         swept_at[r] = idx[i]
-                        closed_back = (back <= p) if side == "high" else (back >= p)
+                        closed_back = (c[i] <= p) if side == "high" else (c[i] >= p)
                         sweeps.append((idx[i], side, p, sw.time.iat[r], "wick" if closed_back else "close",
                                        idx[i], i))
+        # breaks: this candle closes beyond known swings
+        for d in (1, -1):
+            side = "high" if d > 0 else "low"
+            hit = [r for r in active[side] if (c[i] > price[r] if d > 0 else c[i] < price[r])]
+            if not hit:
+                continue
+            lead = max(hit, key=lambda r: price[r] * d)
+            kind = "CHoCH" if trend == -d else "BOS"
+            trend = d
+            for r in hit:
+                broken_at[r] = idx[i]
+                active[side].remove(r)
+            j = i
+            if (c[i] > o[i]) if d > 0 else (c[i] < o[i]):
+                while j - 1 >= 0 and ((c[j - 1] > o[j - 1]) if d > 0 else (c[j - 1] < o[j - 1])):
+                    j -= 1
+            # the swing the move came from: most extreme opposite swing since the broken one
+            opp = "low" if d > 0 else "high"
+            ok = (kinds == opp) & (kpos <= i)
+            cands = np.flatnonzero(ok & (spos > spos[lead]) & (spos <= i))
+            if not len(cands):
+                cands = np.flatnonzero(ok & (spos < i))[-1:]
+            origin = None
+            if len(cands):
+                origin = int(cands[np.argmin(price[cands] * d)])
+                mark_major(origin, "led to " + kind, i)
+            breaks.append((idx[i], d, kind, price[lead], sw.time.iat[lead], len(hit), idx[j],
+                           None if origin is None else sw.time.iat[origin], idx[i], i))
 
     sw["major"], sw["major_reason"] = major, reasons
     for col, vals in (("major_at", major_at), ("swept_at", swept_at), ("broken_at", broken_at)):

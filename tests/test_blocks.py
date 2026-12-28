@@ -9,8 +9,7 @@ from test_structure import ROWS, SET, frame, walk
 
 def run(rows=ROWS):
     df = frame(rows)
-    atr = pd.Series(1.0, index=df.index)
-    return df, blocks(df, BlockSettings(structure=SET), atr=atr)
+    return df, blocks(df, BlockSettings(structure=SET))
 
 
 # swing high 110 (candle 4) and low 100.5 (candle 8) from ROWS; then:
@@ -47,13 +46,13 @@ def test_no_order_block_without_sweep_or_trend():
     assert not ((b.type == "ob") & (b.kind == "bull")).any()      # candle 13 -> 14: no sweep, no trend yet
 
 
-def test_bearish_breaker_is_the_run_of_down_candles_before_the_rally():
+def test_bearish_breaker_is_the_last_down_candle_before_the_low():
     df, b = run()
     br = b[b.type == "breaker"]
     assert len(br) == 1
     r = br.iloc[0]
     assert r.kind == "bear" and r.why == "swept the high" and r.known_at == df.index[18]
-    assert r.candle_time == df.index[5] and r.candles == 3 and (r.top, r.bottom) == (108.5, 101)
+    assert r.candle_time == df.index[7] and r.candles == 1 and (r.top, r.bottom) == (103.5, 101)   # his grey box
 
 
 def test_properties_and_state_on_random_walk():

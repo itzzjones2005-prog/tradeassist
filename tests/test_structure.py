@@ -5,9 +5,9 @@ import pandas as pd
 from tradeassist.primitives.structure import StructureSettings, known, market_structure, protected_at
 from tradeassist.primitives.swings import SwingSettings
 
-SET = StructureSettings(swings=SwingSettings(atr_smooth=1, skip_rollover=False))
+SET = StructureSettings(swings=SwingSettings(skip_rollover=False))
 
-ROWS = [  # ATR = 1 throughout
+ROWS = [
     (100, 101.5, 99.8, 101.4), (101.4, 103, 101.3, 102.9), (102.9, 105, 102.8, 104.9),
     (104.9, 107, 104.8, 106.9), (106.9, 110, 106.8, 108),            # 4: swing high 110
     (108, 108.5, 105, 105.2), (105.2, 105.5, 103, 103.2), (103.2, 103.5, 101, 101.2),   # 5-7 down run
@@ -15,10 +15,10 @@ ROWS = [  # ATR = 1 throughout
     (101.8, 103, 101.5, 102.9), (102.9, 104, 102.7, 103.9),
     (103.9, 110.5, 103.8, 109.5),                                      # 11: wick above 110, closes below: sweep
     (109.5, 109.8, 107, 107.2),
-    (107.2, 113, 107, 112.8),                                          # 13: displacement close above 110: BOS
+    (107.2, 113, 107, 112.8),                                          # 13: closes above 110: BOS
     (112.8, 114, 112.5, 113.5),                                        # 14: swing high 114
     (113.5, 113.8, 110, 110.2), (110.2, 110.5, 106, 106.2), (106.2, 106.5, 102, 102.2),
-    (102.2, 102.4, 96, 96.5),                                          # 18: displacement close below 100.5: CHoCH
+    (102.2, 102.4, 96, 96.5),                                          # 18: closes below 100.5: CHoCH
 ]
 
 
@@ -31,7 +31,7 @@ def frame(rows, start="2026-11-02 08:00"):
 
 def run(rows=ROWS):
     df = frame(rows)
-    return df, market_structure(df, SET, atr=pd.Series(1.0, index=df.index))
+    return df, market_structure(df, SET)
 
 
 def test_wick_beyond_is_a_sweep_not_a_break():
@@ -41,12 +41,13 @@ def test_wick_beyond_is_a_sweep_not_a_break():
     assert df.index[11] not in st.breaks.index
 
 
-def test_displacement_close_beyond_is_a_break_then_choch():
+def test_close_beyond_is_a_break_then_choch():
     df, st = run()
     b = st.breaks
     assert list(b.index) == [df.index[13], df.index[18]]
     assert list(b.kind) == ["BOS", "CHoCH"] and list(b.direction) == [1, -1]
-    assert list(b.level) == [110, 100.5]
+    assert list(b.level) == [110.5, 100.5]            # 13 closes above both highs: the furthest is recorded
+    assert list(b.levels_broken) == [2, 1]
 
 
 def test_major_swings_led_to_the_break():
@@ -68,11 +69,10 @@ def test_cisd_and_protected_low():
     assert protected_at(st.protected, df.index[18], "low") is None or protected_at(st.protected, df.index[18], "low").price != 100.5
 
 
-def test_close_beyond_without_displacement_takes_liquidity_but_does_not_break():
+def test_any_close_beyond_is_a_break_no_size_needed():
     rows = list(ROWS[:13]) + [(109.8, 110.4, 109.5, 110.2)]        # small body closing just above 110
     df, st = run(rows)
-    assert st.breaks.empty
-    assert (st.sweeps.kind == "wick").any()
+    assert list(st.breaks.index) == [df.index[13]] and st.breaks.iloc[0].level == 110
 
 
 # ---- generic properties + no lookahead on a random walk ------------------------------------------

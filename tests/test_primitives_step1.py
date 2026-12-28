@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from tradeassist.primitives.indicators import atr, mfi, rsi, true_range
-from tradeassist.primitives.swings import SwingSettings, fractals, known_swings, size_unit, swings
+from tradeassist.primitives.swings import SwingSettings, fractals, known_swings, swings
 
 
 def bars(highs, lows=None, opens=None, closes=None, start="2026-11-04 08:00", freq="1h", vol=None):
@@ -77,97 +77,64 @@ def test_indicators_have_no_lookahead(fn):
         pd.testing.assert_series_equal(part, full.iloc[:cut + 1])
 
 
-# ---------------------------------------------------------------- swings
+# ---------------------------------------------------------------- swings (his 3-candle swing point)
 
-S = SwingSettings(min_size_atr=0.5, atr_period=3, atr_smooth=1, skip_rollover=False)
+S = SwingSettings(skip_rollover=False)
 
 
-def test_simple_swing_high_and_low():
-    #        0   1   2   3   4   5   6   7   8   9  10
-    h = [10, 11, 12, 13, 16, 13, 12, 11, 12, 13, 14]
+def test_three_candle_swing_high_and_low():
+    #        0   1   2   3   4   5   6   7   8
+    h = [10, 11, 12, 16, 13, 12, 11, 12, 13]
     df = bars(h)
     sw = swings(df, S)
-    hs = sw[sw.kind == "high"]
-    assert list(hs.price) == [16.0]
-    assert hs.index[0] == df.index[4]
+    assert list(sw[sw.kind == "high"].price) == [16.0] and sw[sw.kind == "high"].index[0] == df.index[3]
     lows = sw[sw.kind == "low"]
-    assert list(lows.price) == [10.0]                    # low of candle 7 (11 - 1)
+    assert list(lows.price) == [10.0] and lows.index[0] == df.index[6]
 
 
-def test_known_at_waits_for_right_candles_and_minimum_move():
-    h = [10, 11, 12, 13, 16, 15.8, 15.7, 15.9, 12, 11, 10]
-    lo = [9, 10, 11, 12, 15, 15.6, 15.5, 15.6, 11, 10, 9]
-    df = bars(h, lows=lo)
+def test_known_once_the_third_candle_closes():
+    df = bars([10, 11, 12, 16, 13, 12, 11, 12, 13])
     sw = swings(df, S)
-    top = sw[sw.kind == "high"].iloc[0]
-    assert top.price == 16
-    # right candles close at 6, but the 0.5 ATR move only happens at candle 8
-    assert top.known_pos == 8 and top.known_at == df.index[8]
-    assert known_swings(sw, df.index[7]).query("kind == 'high'").empty
-    assert len(known_swings(sw, df.index[8]).query("kind == 'high'")) == 1
+    assert (sw.known_pos - df.index.get_indexer(sw.index) == 1).all()
+    assert sw.loc[df.index[3], "known_at"] == df.index[4]
 
 
-def test_swing_broken_before_minimum_move_does_not_count():
-    h = [10, 11, 12, 13, 16, 15.9, 15.8, 16.5, 17, 12, 11]
-    lo = [9, 10, 11, 12, 15.5, 15.6, 15.5, 15.9, 16, 11, 10]
-    sw = swings(bars(h, lows=lo), S)
-    assert 16.0 not in sw[sw.kind == "high"].price.tolist()
+def test_no_size_rule_tiny_swings_count():
+    h = [10, 10.01, 10.02, 10.01, 10.0]                 # a 0.01 wiggle is still a swing
+    sw = swings(bars(h), S)
+    assert list(sw[sw.kind == "high"].price) == [10.02]
 
 
 def test_equal_highs_only_the_first_counts():
-    h = [10, 11, 12, 15, 15, 12, 11, 10, 9]
-    df = bars(h)
-    hs = swings(df, S).query("kind == 'high'")
-    assert list(hs.index) == [df.index[3]]
-
-
-def test_one_vs_three_candle_fractals():
-    df = walk(2000)
-    n1, n2, n3 = (len(swings(df, SwingSettings(k, k, 0.5))) for k in (1, 2, 3))
-    assert n1 > n2 > n3 > 0                               # 1 = noisier, 3 = fewer and later
-    lag = {k: (swings(df, SwingSettings(k, k, 0.0)).known_pos
-               - df.index.get_indexer(swings(df, SwingSettings(k, k, 0.0)).index)).min() for k in (1, 3)}
-    assert lag == {1: 1, 3: 3}                            # never known before its right-hand candles
+    df = bars([10, 12, 12, 11, 10])
+    sw = swings(df, S)
+    hs = sw[sw.kind == "high"]
+    assert list(hs.index) == [df.index[1]]
 
 
 def test_rollover_candles_can_be_skipped():
-    h = [10, 11, 12, 13, 16, 13, 12, 11, 10]
-    df = bars(h, start="2026-11-04 18:00")              # candle 4 opens 22:00 UTC = 17:00 New York (winter)
-    assert swings(df, S).query("kind == 'high'").empty is False
-    on = SwingSettings(min_size_atr=0.5, atr_period=3, atr_smooth=1, skip_rollover=True)
-    assert swings(df, on).query("kind == 'high'").empty
-    summer = bars(h, start="2026-07-01 17:00")          # candle 4 opens 21:00 UTC = 17:00 New York (summer)
-    assert swings(summer, on).query("kind == 'high'").empty
-    late_ny = bars(h, start="2026-11-04 16:00")         # candle 4 opens 20:00 UTC = 15:00 New York: kept
-    assert not swings(late_ny, on).query("kind == 'high'").empty
-    daily = bars(h, start="2026-11-02", freq="1D")      # daily candles are never skipped
-    assert not swings(daily, on).query("kind == 'high'").empty
-
+    df = bars([10, 11, 10, 9, 10, 11, 13, 11], start="2026-11-04 20:15", freq="15min")   # candle 6 = 16:45 NY
+    on = swings(df, SwingSettings(skip_rollover=True))
+    off = swings(df, S)
+    assert df.index[6] in off.index and df.index[6] not in on.index
 
 def test_swings_have_no_lookahead():
-    df = walk(1500)
-    full = swings(df)
-    assert len(full) > 50
-    for cut in (300, 777, 1499):
-        part = swings(df.iloc[:cut + 1])
-        expect = full[full.known_pos <= cut]
-        pd.testing.assert_frame_equal(part, expect)
+    df = walk(1200)
+    full = swings(df, S)
+    for cut in (100, 555, 1000):
+        part = swings(df.iloc[:cut], S)
+        at = df.index[cut - 1]
+        pd.testing.assert_frame_equal(known_swings(part, at), known_swings(full, at))
 
 
-def test_every_swing_meets_its_rules():
+def test_every_swing_is_beyond_its_neighbours():
     df = walk(1500)
-    sw = swings(df)
-    a = size_unit(atr(df), 100)
-    for t, r in sw.iterrows():
+    for t, r in swings(df, S).iterrows():
         i = df.index.get_loc(t)
-        k = int(r.known_pos)
-        win = df.iloc[i + 1:k + 1]
         if r.kind == "high":
-            assert df.high.iloc[i - 2:i].lt(r.price).all() and df.high.iloc[i + 1:i + 3].le(r.price).all()
-            assert win.high.le(r.price).all() and win.low.min() <= r.price - SwingSettings().min_size_atr * a.iloc[i]
+            assert df.high.iloc[i - 1] < r.price and df.high.iloc[i + 1] <= r.price
         else:
-            assert df.low.iloc[i - 2:i].gt(r.price).all() and df.low.iloc[i + 1:i + 3].ge(r.price).all()
-            assert win.low.ge(r.price).all() and win.high.max() >= r.price + SwingSettings().min_size_atr * a.iloc[i]
+            assert df.low.iloc[i - 1] > r.price and df.low.iloc[i + 1] >= r.price
 
 
 def test_review_chart_is_self_contained_and_library_unchanged():
@@ -179,56 +146,3 @@ def test_review_chart_is_self_contained_and_library_unchanged():
     assert page.count("</script>") == 2
 
 
-def _rally_range_drop():
-    """Rally of big candles, a tight 12-candle range (zig-zag), then a big drop."""
-    up = np.arange(100, 120, 1.0)                                    # 20 candles, range ~2 each
-    rng = np.array([120.4, 120.0, 120.6, 120.1, 120.5, 119.9, 120.7, 120.2, 120.5, 120.0, 120.6, 120.1])
-    down = np.arange(119, 99, -1.0)
-    h = np.r_[up + 1, rng + 0.3, down + 1]
-    lo = np.r_[up - 1, rng - 0.3, down - 1]
-    return bars(h, lows=lo)
-
-
-def test_no_swings_inside_a_tight_consolidation():
-    df = _rally_range_drop()
-    raw = fractals(df)
-    assert len(raw[(raw.index >= df.index[20]) & (raw.index < df.index[32])]) >= 4   # lots of wiggles
-    sw = swings(df, SwingSettings(min_size_atr=1.0, min_leg_atr=1.0, atr_smooth=20, skip_rollover=False))  # tiny synthetic range
-    in_range = sw[(sw.index >= df.index[20]) & (sw.index < df.index[32])]
-    assert list(in_range.kind) == ["high"]                         # only the range top
-    top = in_range.iloc[0]
-    assert top.price == df.high.iloc[20:32].max()
-    assert top.known_pos >= 32                                     # candle 32 is the first one outside the range
-
-
-def test_old_rule_marked_the_wiggles():
-    df = _rally_range_drop()
-    old = swings(df, SwingSettings(min_size_atr=0.5, min_leg_atr=0, atr_smooth=20, skip_rollover=False))
-    new = swings(df, SwingSettings(min_size_atr=1.0, min_leg_atr=1.0, atr_smooth=20, skip_rollover=False))
-    assert len(old) > len(new)
-    plain = swings(df, SwingSettings(min_size_atr=1.0, min_leg_atr=1.0, atr_smooth=1, skip_rollover=False))
-    assert len(plain) > len(new)            # plain ATR(14) shrinks in the range and lets a wiggle back in
-
-
-def test_every_swing_stands_out_on_both_sides():
-    df = walk(1500)
-    sw = swings(df)
-    a = size_unit(atr(df), 100)
-    for t, r in sw.iterrows():
-        i = df.index.get_loc(t)
-        back = df.iloc[max(0, i - 500):i]
-        if r.kind == "high":
-            higher = np.flatnonzero(back.high.to_numpy() > r.price)
-            start = max(0, i - 500) + (higher[-1] + 1 if len(higher) else 0)
-            assert r.price - df.low.iloc[start:i + 1].min() >= SwingSettings().min_leg_atr * a.iloc[i] - 1e-12
-        else:
-            lower = np.flatnonzero(back.low.to_numpy() < r.price)
-            start = max(0, i - 500) + (lower[-1] + 1 if len(lower) else 0)
-            assert df.high.iloc[start:i + 1].max() - r.price >= SwingSettings().min_leg_atr * a.iloc[i] - 1e-12
-
-
-def test_raw_fractals_are_known_two_candles_later():
-    df = walk(300)
-    f = fractals(df)
-    assert (f.known_pos - df.index.get_indexer(f.index) == 2).all()
-    assert len(f) > len(swings(df))

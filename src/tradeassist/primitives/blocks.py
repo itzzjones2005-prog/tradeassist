@@ -6,18 +6,22 @@ Bullish shown; bearish is the mirror image.
   THE OPEN of. It must be the last down candle before that close, and the candles in between must
   not close below its low. `why`:
     - 'sweep': the OB candle (or its run of down candles, or the candles up to the confirming
-      close) traded below a recent, not yet taken SMALL swing low: a plain 2-candle fractal, no
-      size rule (his dotted line, PDF 32). Sweeps of the 2 x ATR swings count too.
+      close) was the first to trade below a known swing low (his 3-candle swing point; his
+      dotted line, PDF 32).
     - 'continuation': no sweep, but in the direction of the current structure (last BOS/CHoCH).
   Type 'propulsion': the OB candle traded into an earlier, still untouched OB of the same
   direction (an OB forming off an OB); `parent_time` = that OB's candle.
   Anything else is ignored.
   Lines: entry = the candle's OPEN; mean threshold (`mid`) = 50% of its BODY; far end = its LOW.
-* Breaker (2.5): low -> high -> lower low that sweeps the low -> displacement close above the high
-  (a BOS / CHoCH from step 4). Zone = the run of up candles that made the high, wick to wick;
-  `mid` = 50% of the zone; entry = its top.
-* Mitigation block (8.2): the same, but the second low is HIGHER (no sweep, a failure swing).
+* Breaker (2.5, PDF 33): low -> high -> lower low that sweeps the low -> a candle closes above the
+  high (a BOS / CHoCH from step 4). Zone = the last up candle at or before the High candle, wick to
+  wick (his grey box, which starts at that candle); `mid` = 50% of the zone; entry = its top.
+* Mitigation block (8.2, PDF 34): the same, but the second low is HIGHER (no sweep, a failure
+  swing). Zone = the run of up candles that made the high (up to `zone_run_max`).
 * Unicorn: a breaker overlapping an FVG made by the same break move -> star.
+
+No ATR anywhere in here (changed 2026-12-28). The 50% (`mid`) is kept for the engine only; the
+charts don't draw it.
 
 Lifecycle (events = open time of the candle, or NaT), counted from the candle after `known_at`:
 * touched_at: first low at or below the entry line. Only this first touch is tradable.
@@ -34,9 +38,7 @@ import numpy as np
 import pandas as pd
 
 from .fvg import FVGSettings, zones
-from .indicators import atr as _atr
 from .structure import Structure, StructureSettings, market_structure
-from .swings import fractals
 
 BLOCK_COLUMNS = ["type", "kind", "why", "top", "bottom", "mid", "entry", "candle_time", "candles",
                  "parent_time", "unicorn", "known_at", "known_pos", "touched_at", "failed_at", "broken_at"]
@@ -46,10 +48,7 @@ BLOCK_COLUMNS = ["type", "kind", "why", "top", "bottom", "mid", "entry", "candle
 class BlockSettings:
     structure: StructureSettings = StructureSettings()
     confirm_within: int = 3        # candles after the OB candle in which a close beyond its open must come (est.)
-    fractal_left: int = 2          # the small swings an OB sweeps (his dotted line)
-    fractal_right: int = 2
-    into_tol_atr: float = 0.1      # propulsion: how close to the parent OB's line counts as "into" it (est.)
-    zone_run_max: int = 4          # most candles in a breaker / mitigation zone
+    zone_run_max: int = 4          # most candles in a mitigation zone (a breaker is one candle)
     max_age: int = 2000            # candles a block is followed for
 
 
@@ -78,22 +77,6 @@ def _events(idx, t, f, b):
     return [idx[e] if e >= 0 else pd.NaT for e in (t, f, b)]
 
 
-def _swept_small_swings(df: pd.DataFrame, s: BlockSettings) -> dict[int, np.ndarray]:
-    """Per candle: did it trade beyond a known, not yet taken 2-candle fractal? (1 = lows, -1 = highs)."""
-    h, l = df.high.to_numpy(float), df.low.to_numpy(float)
-    n = len(df)
-    fr = fractals(df, s.fractal_left, s.fractal_right)
-    out = {1: np.zeros(n, bool), -1: np.zeros(n, bool)}
-    for d, kind, ext in ((1, "low", l), (-1, "high", h)):
-        f = fr[fr.kind == kind]
-        for price, kp in zip(f.price.to_numpy(float), f.known_pos.to_numpy(int)):
-            seg = ext[kp + 1:]
-            hit = np.flatnonzero(seg < price if d > 0 else seg > price)
-            if len(hit):
-                out[d][kp + 1 + hit[0]] = True          # only the first candle to take it
-    return out
-
-
 def _run_start(o, c, k, d):
     """Start of the run of opposite candles ending at k (down candles for a bullish OB)."""
     m = k
@@ -111,13 +94,12 @@ def _trend(n: int, breaks: pd.DataFrame) -> np.ndarray:
     return tr
 
 
-def order_blocks(df: pd.DataFrame, st: Structure, s: BlockSettings, a: pd.Series) -> list[list]:
+def order_blocks(df: pd.DataFrame, st: Structure, s: BlockSettings) -> list[list]:
     idx = df.index
     o, h, l, c = (df[k].to_numpy(float) for k in ("open", "high", "low", "close"))
-    av = a.reindex(idx).to_numpy(float)
     n = len(df)
     trend = _trend(n, st.breaks)
-    swept = _swept_small_swings(df, s)
+    swept = {1: np.zeros(n, bool), -1: np.zeros(n, bool)}
     for r in st.sweeps.itertuples(index=False):
         swept[1 if r.side == "low" else -1][r.known_pos] = True
     rows, active = [], {1: [], -1: []}       # per OB: [candle, entry, far, known_pos, first_touch]
@@ -138,12 +120,11 @@ def order_blocks(df: pd.DataFrame, st: Structure, s: BlockSettings, a: pd.Series
             if j < 0:
                 continue
             entry, far, mid = o[k], (l[k] if d > 0 else h[k]), (o[k] + c[k]) / 2
-            tol = s.into_tol_atr * (av[k] if np.isfinite(av[k]) else 0.0)
             parent = None
             for pk, pe, pf, pkn, ptouch in reversed(active[d]):
                 if pkn >= k or (0 <= ptouch < k):     # not yet known, or already touched before
                     continue
-                if (pf <= l[k] <= pe + tol) if d > 0 else (pe - tol <= h[k] <= pf):
+                if (pf <= l[k] <= pe) if d > 0 else (pe <= h[k] <= pf):
                     parent = pk
                     break
             if parent is not None:
@@ -180,10 +161,6 @@ def flip_blocks(df: pd.DataFrame, st: Structure, fv: pd.DataFrame, s: BlockSetti
         k2 = next((m for m in range(q, max(-1, q - 6), -1) if same(m)), -1)
         if k2 < 0:
             continue
-        k1 = k2
-        while k1 - 1 >= 0 and k2 - k1 + 1 < s.zone_run_max and same(k1 - 1):
-            k1 -= 1
-        top, bottom = h[k1:k2 + 1].max(), l[k1:k2 + 1].min()
         opp = "low" if d > 0 else "high"
         before = np.flatnonzero((kinds == opp) & (sw_pos < q) & (kpos <= i))
         if not len(before):
@@ -192,6 +169,11 @@ def flip_blocks(df: pd.DataFrame, st: Structure, fv: pd.DataFrame, s: BlockSetti
         origin = int(idx.get_loc(brk.origin_time))
         second = l[origin] if d > 0 else h[origin]                      # the low the break came from
         is_breaker = second < first if d > 0 else second > first
+        k1 = k2                                                         # breaker: that one candle (his box)
+        while (not is_breaker and k1 - 1 >= 0 and k2 - k1 + 1 < s.zone_run_max
+               and same(k1 - 1)):                                       # mitigation: the run (PDF 34)
+            k1 -= 1
+        top, bottom = h[k1:k2 + 1].max(), l[k1:k2 + 1].min()
         mid = (top + bottom) / 2
         entry, far = (top, bottom) if d > 0 else (bottom, top)
         unicorn = False
@@ -209,13 +191,12 @@ def flip_blocks(df: pd.DataFrame, st: Structure, fv: pd.DataFrame, s: BlockSetti
 
 
 def blocks(df: pd.DataFrame, settings: BlockSettings = BlockSettings(), structure: Structure | None = None,
-           fvgs: pd.DataFrame | None = None, atr: pd.Series | None = None) -> pd.DataFrame:
+           fvgs: pd.DataFrame | None = None) -> pd.DataFrame:
     s = settings
-    a = _atr(df, s.structure.swings.atr_period) if atr is None else atr
-    st = structure or market_structure(df, s.structure, atr=atr)
-    fv = zones(df, FVGSettings(include_vi=False, include_gaps=False), atr=atr) if fvgs is None else fvgs
+    st = structure or market_structure(df, s.structure)
+    fv = zones(df, FVGSettings(include_vi=False, include_gaps=False)) if fvgs is None else fvgs
     fv = fv[fv.type == "fvg"]
-    out = pd.DataFrame(order_blocks(df, st, s, a) + flip_blocks(df, st, fv, s), columns=BLOCK_COLUMNS)
+    out = pd.DataFrame(order_blocks(df, st, s) + flip_blocks(df, st, fv, s), columns=BLOCK_COLUMNS)
     for col in ("candle_time", "parent_time", "known_at", "touched_at", "failed_at", "broken_at"):
         out[col] = pd.to_datetime(out[col], utc=True)
     out.index = pd.DatetimeIndex(out.known_at, name="time")

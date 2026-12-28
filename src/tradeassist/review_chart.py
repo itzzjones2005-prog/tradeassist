@@ -6,8 +6,8 @@
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show blocks  (step 5)
 
 Writes data/charts/<SYMBOL>_<TF>_<from>_<to>.html. Primitives are computed on a
-long run of history before the window (so ATR and swings are warmed up), then
-only the window is shown.
+long run of history before the window (so structure is warmed up), then only the
+window is shown. 50% levels (CE, mean threshold) are used by the engine but not drawn.
 """
 from __future__ import annotations
 
@@ -30,10 +30,7 @@ WARMUP_CANDLES = 600
 
 
 VARIANTS = [   # (label, settings, colour, shown at start)
-    ("Swings 2.0 ATR (proposed)", SwingSettings(), "#1565c0", True),
-    ("Swings 1.5 ATR", SwingSettings(min_size_atr=1.5, min_leg_atr=1.5), "#2e7d32", False),
-    ("Swings 2.5 ATR", SwingSettings(min_size_atr=2.5, min_leg_atr=2.5), "#6a1b9a", False),
-    ("Old rule (fractal + 0.5 ATR out)", SwingSettings(min_size_atr=0.5, min_leg_atr=0, atr_smooth=1), "#ef6c00", False),
+    ("Swing points (3 candles)", SwingSettings(), "#1565c0", True),
 ]
 
 
@@ -55,7 +52,7 @@ def swing_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Lay
     no_roll = swings(df, SwingSettings(skip_rollover=False))
     kept = set(zip(main.index, main.kind))
     dropped = win(no_roll.loc[[(t, k) not in kept for t, k in zip(no_roll.index, no_roll.kind)]])
-    layers.append(Layer("Removed: rollover candles (2.0 ATR)", mk(dropped, "#9e9e9e", "r"), on=True))
+    layers.append(Layer("Removed: rollover candles", mk(dropped, "#9e9e9e", "r"), on=True))
     return layers
 
 
@@ -78,13 +75,12 @@ def fvg_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer
 
     def key_box(r):                                # drawn up to the first candle that touches it
         end = _end(r, ["tapped_at"], last)
-        return Box(max(r.first_candle, a), end, r.top, r.bottom, BULL if r.kind == "bull" else BEAR, r.ce)
+        return Box(max(r.first_candle, a), end, r.top, r.bottom, BULL if r.kind == "bull" else BEAR)
 
     def key_rows(sub):
         return [{"made (last candle, UTC)": fmt(r.known_at), "type": r.type.upper(),
                  "kind": "BISI (bull)" if r.kind == "bull" else "SIBI (bear)",
-                 "top": r.top, "bottom": r.bottom, "CE": round(r.ce, 6), "size (ATR)": round(r.size_atr, 2),
-                 "displacement": "yes" if r.displacement else "", "tapped": fmt(r.tapped_at), "CE reached": fmt(r.ce_at),
+                 "top": r.top, "bottom": r.bottom, "tapped": fmt(r.tapped_at),
                  "not respected": fmt(r.not_respected_at), "filled": fmt(r.filled_at), "inverted": fmt(r.inverted_at)}
                 for _, r in sub.iterrows()]
 
@@ -93,8 +89,7 @@ def fvg_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer
         return sub[(pd.Series(ends, index=sub.index) > a) | (sub.known_at >= a)] if len(sub) else sub
 
     fv = alive[alive.type == "fvg"]
-    disp = shown(fv[fv.displacement])
-    other = shown(fv[~fv.displacement])
+    allf = shown(fv)
     vig = shown(alive[alive.type != "fvg"])
     inv = alive[alive.inverted_at.notna() & (alive.inverted_at < b)]
     first_stop = inv.apply(lambda r: min([t for t in [r.ifvg_invalid_at] + list(r.ifvg_retests[:1]) if pd.notna(t)],
@@ -105,7 +100,7 @@ def fvg_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer
         stops = [t for t in [r.ifvg_invalid_at] + list(r.ifvg_retests[:1]) if pd.notna(t)]
         end = min(min(stops), last) if stops else last              # up to the first retest
         color = INV_BEAR if r.kind == "bull" else INV_BULL        # a failed BISI becomes resistance
-        inv_boxes.append(Box(max(r.inverted_at, a), end, r.top, r.bottom, color, r.ce, dashed=True))
+        inv_boxes.append(Box(max(r.inverted_at, a), end, r.top, r.bottom, color, dashed=True))
         for k, t in enumerate(r.ifvg_retests):
             if a <= t < b:
                 inv_marks.append(Marker(t, "aboveBar" if r.kind == "bull" else "belowBar", color, "circle",
@@ -113,32 +108,28 @@ def fvg_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer
         if r.inverted_at >= a:
             inv_rows.append({"inverted (UTC)": fmt(r.inverted_at),
                              "now": "resistance" if r.kind == "bull" else "support",
-                             "top": r.top, "bottom": r.bottom, "CE": round(r.ce, 6),
+                             "top": r.top, "bottom": r.bottom,
                              "retests": ", ".join(fmt(t) for t in r.ifvg_retests),
-                             "invalidated (body close past CE)": fmt(r.ifvg_invalid_at)})
+                             "invalidated": fmt(r.ifvg_invalid_at)})
     d = displacement(df)
     d = d[(d.index >= a) & (d.index < b)]
-    disp_marks = [Marker(t, "aboveBar" if r.direction > 0 else "belowBar", "#6a1b9a", "square",
-                         f"D{r.candles}" if r.candles > 1 else "D") for t, r in d.iterrows()]
+    disp_marks = [Marker(r.start, "aboveBar" if r.direction > 0 else "belowBar", "#6a1b9a", "square", "D")
+                  for t, r in d.iterrows()]
     return [
-        Layer("Displacement FVGs (key levels)", [], key_rows(disp[disp.known_at >= a]), True, [key_box(r) for _, r in disp.iterrows()]),
-        Layer("Other FVGs (entry timeframes)", [], key_rows(other[other.known_at >= a]), False, [key_box(r) for _, r in other.iterrows()]),
+        Layer("FVGs", [], key_rows(allf[allf.known_at >= a]), True, [key_box(r) for _, r in allf.iterrows()]),
         Layer("Inversions (IFVG), dashed", inv_marks, inv_rows, True, inv_boxes),
         Layer("Volume imbalances / opening gaps", [], key_rows(vig[vig.known_at >= a]), False, [key_box(r) for _, r in vig.iterrows()]),
         Layer("Displacement candles", disp_marks, [], False),
     ]
 
 
-FVG_NOTES = ("<b>Green boxes</b> = bullish FVG (BISI), <b>red</b> = bearish FVG (SIBI); the thin middle line is the CE (50%). "
-             "Each box runs until the first candle that touches it (mitigation); untouched gaps run to the right edge. "
-             "In the engine a touched gap stays usable until a candle <i>body</i> closes past its CE (TTrades' rule); the table "
-             "shows those later events. "
-             "<b>Dashed boxes</b> are inversions: a failed BISI turns into resistance (orange), a failed SIBI into support (blue). "
-             "Each runs until its first retest, marked <b>R1*</b> (gets a star); later retests R2, R3 are still marked. "
-             "Shown by default: gaps made by a displacement move (the ones used as key levels on D1/H4/H1). Tick "
-             "<i>Other FVGs</i> to see all gaps above 0.1 x ATR (used for entries on M15 and below), and "
-             "<i>Displacement candles</i> to see the strong moves (D = one candle, D2/D3 = a 2-3 candle run). "
-             "Only zones near this window's price range are drawn. The tables list when each event happened.")
+FVG_NOTES = ("<b>Green boxes</b> = bullish FVG (BISI), <b>red</b> = bearish FVG (SIBI), drawn from candle 1's wick to "
+             "candle 3's wick. Every gap counts (no size filter). Each box runs until the first candle that touches it; "
+             "untouched gaps run to the right edge. The engine also tracks the 50% (CE) and later events (not drawn; the "
+             "table lists them). <b>Dashed boxes</b> are inversions: a failed BISI turns into resistance (orange), a failed "
+             "SIBI into support (blue). Each runs until its first retest, marked <b>R1*</b>. Tick <i>Volume imbalances / "
+             "opening gaps</i> for those, and <i>Displacement candles</i> (D) for the candles that left an FVG. "
+             "Only zones near this window's price range are drawn.")
 
 
 def structure_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer]:
@@ -195,15 +186,14 @@ def structure_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list
     ]
 
 
-STRUCTURE_NOTES = ("<b>M arrows</b> = major swings: sized swings (2 × ATR) that also took liquidity or that the move "
-                   "came from when structure broke. Tick <i>Minor swings</i> for the rest. "
-                   "<b>BOS / CHoCH</b> (blue up, red down): a candle <i>body</i> closed beyond a swing as part of a "
-                   "displacement move; the line runs from the swing to the break. BOS = same direction as the last "
-                   "break, CHoCH = the first break the other way. <b>Orange 'sweep'</b>: a wick went beyond a swing and "
-                   "the candle closed back inside (liquidity taken, not a break). "
-                   "<b>CISD</b> (tick to show): a close beyond the open of the run of candles that made the last leg; "
-                   "the line is that open. <b>Protected highs / lows</b> (dashed): the extreme a CISD confirmed, kept "
-                   "until a body closes beyond it. Every event appears on the candle where it became known.")
+STRUCTURE_NOTES = ("Swings are his 3-candle swing points (no size rule). <b>M arrows</b> = major swings: swings that "
+                   "took liquidity or that the move came from when structure broke. Tick <i>Minor swings</i> for the rest. "
+                   "<b>BOS / CHoCH</b> (blue up, red down): a candle closed beyond a swing; the line runs from the swing "
+                   "to the break. BOS = same direction as the last break, CHoCH = the first break the other way. "
+                   "<b>Orange 'sweep'</b>: a wick went beyond a swing and the candle closed back inside (liquidity taken, "
+                   "not a break). <b>CISD</b> (tick to show): a close beyond the open of the run of candles that made the "
+                   "last leg; the line is that open. <b>Protected highs / lows</b> (dashed): the extreme a CISD confirmed, "
+                   "kept until a body closes beyond it. Every event appears on the candle where it became known.")
 
 
 BLOCK_LAYERS = [  # (label, filter, bull colour, bear colour, on by default, marker text)
@@ -230,32 +220,32 @@ def block_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Lay
             col = cu if r.kind == "bull" else cd
             ends = [e for e in (r.touched_at, r.broken_at) if pd.notna(e)]
             end = min(ends) if ends else last
-            if r.type in ("ob", "propulsion"):      # his drawing: a line at the open, dotted 50% of the body
+            if r.type in ("ob", "propulsion"):      # his drawing: a line at the candle's open
                 boxes.append(Box(r.candle_time, end, r.entry, r.entry, col))
-                boxes.append(Box(r.candle_time, end, r["mid"], r["mid"], col, dashed=True))
-            else:                                   # breaker / mitigation: the zone box from its candles
-                boxes.append(Box(r.candle_time, end, r.top, r.bottom, col, mid=r["mid"]))
+            else:                                   # breaker / mitigation: his box, wick to wick, from its candle
+                boxes.append(Box(r.candle_time, end, r.top, r.bottom, col))
             marks.append(Marker(r.candle_time, "belowBar" if r.kind == "bull" else "aboveBar", col,
                                 "arrowUp" if r.kind == "bull" else "arrowDown", ("★" if r.unicorn else "") + tag))
             rows.append({"block candle (UTC)": fmt(r.candle_time), "side": r.kind, "why": r.why,
-                         "entry line": round(r.entry, 5), "50%": round(r["mid"], 5),
+                         "entry line": round(r.entry, 5),
                          "far end": round(r.bottom if r.kind == "bull" else r.top, 5),
                          "known (UTC)": fmt(r.known_at), "first touch": fmt(r.touched_at),
-                         "failed (close past 50%)": fmt(r.failed_at), "broken": fmt(r.broken_at),
+                         "failed": fmt(r.failed_at), "broken": fmt(r.broken_at),
                          "off OB (UTC)": fmt(r.parent_time), "unicorn": "★" if r.unicorn else ""})
         layers.append(Layer(label, marks, rows, on, boxes))
     return layers
 
 
 BLOCK_NOTES = ("Drawn as in the TTrades PDFs. <b>Order block (OB)</b>: an opposite candle that a later candle closed past "
-               "the open of (bullish = a down candle, then a close above its open), here at a sweep of a swing. "
-               "<b>Solid line</b> = the candle's open (entry line), <b>dotted line</b> = 50% of its body (mean threshold: "
-               "a body close past it = failed). <b>Propulsion (PB)</b>: a new OB that forms when price trades into an "
-               "earlier OB. <b>Breaker (BRK)</b>: low, high, lower low that sweeps the low, then a strong close above the "
-               "high; the box is the run of up candles that made the high (bearish: mirror). <b>★</b> = unicorn (breaker "
-               "overlaps an FVG from the same move). <b>Mitigation (MIT)</b>: the same but the second low is higher "
-               "(no sweep). Tick <i>Continuation order blocks</i> for OBs with the trend but without a sweep. "
-               "Lines and boxes end at the first touch (only that touch is tradable) or when broken.")
+               "the open of (bullish = a down candle, then a close above its open), here at a sweep of a swing point. "
+               "<b>The line</b> = the candle's open (entry line). <b>Propulsion (PB)</b>: a new OB that forms when price "
+               "trades into an earlier OB. <b>Breaker (BRK)</b>: low, high, lower low that sweeps the low, then a close "
+               "above the high; the box is the last up candle before the move down from the high, wick to wick "
+               "(bearish: mirror). <b>★</b> = unicorn (breaker overlaps an FVG from the same move). <b>Mitigation "
+               "(MIT)</b>: the same but the second low is higher (no sweep). Tick <i>Continuation order blocks</i> for "
+               "OBs with the trend but without a sweep. Lines and boxes end at the first touch (only that touch is "
+               "tradable) or when broken. The engine also keeps each block's 50% level (not drawn).")
+
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -283,10 +273,8 @@ def main(argv=None) -> int:
         layers, notes, what = structure_layers(df[df.index < b], a, b), STRUCTURE_NOTES, "market structure"
     else:
         layers, what = swing_layers(df, a, b), "swing points"
-        notes = ("<b>Proposed rule</b> (blue): a 2-candle fractal that stands out on both sides: the move <i>into</i> it "
-                 "(from the last higher high / lower low) and the move <i>out</i> of it (before the level breaks) are both "
-                 "at least 2 × the average ATR(14) of the last 100 candles. Tick the other layers to compare 1.5 and 2.5 ATR, "
-                 "or the old rule. <b>Grey 'r'</b>: swings removed because the candle opened in the rollover window "
+        notes = ("<b>Swing points</b> (blue), as TTrades draws them: 3 candles, the middle one has the highest high "
+                 "(or lowest low). No size rule. <b>Grey 'r'</b>: swings removed because the candle opened in the rollover window "
                  "(16:45-18:30 New York). The table lists when each swing became known: the engine cannot use a swing "
                  "before that candle closes.")
     suffix = "" if args.show == "swings" else f"_{args.show}"
