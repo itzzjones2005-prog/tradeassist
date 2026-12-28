@@ -702,6 +702,21 @@ the full English transcript. Sent on 28 Dec 2026, just before Phase 2 step 3 (wh
 | Return into discount as well | Premium/discount, OTE (7.4) | Same |
 | Volume imbalances and gaps | Not in the spec | **Proposal Y20** |
 
+### PDF for video 10 (Fair_Value_Gaps_and_More_TTrades_PDF.pdf, read 28 Dec 2026)
+Stored as `data/ttrades_pdfs/10_fair_value_gaps.pdf` (git-ignored). It adds two things the video
+only implies:
+- **Three entries into a gap:** *IOFED* (limit at the start, first touch), *CE* (the 50%), and
+  *fill* (the far edge).
+- **Three stops:** *FVG end* (beyond the gap's middle candle), *order block* (beyond the OB the
+  move came from), *swing* (beyond the swing low/high that started the move).
+- It also draws the FVG, volume imbalance and opening gap side by side, and the inversion as "a
+  SIBI used as support on the buy side of the curve, a BISI as resistance on the sell side".
+
+### Your decision (28 Dec 2026)
+**Use his FVG model instead of the old one.** Spec 2.4 is rewritten as his model and includes
+Y18–Y20 below plus the PDF's entries and stops. The engine's own filters (0.1 × ATR minimum,
+displacement tag, which timeframes) are kept as settings.
+
 ### Proposal Y18: a body close past the CE ends a gap's use as a key level
 - Today an FVG counts as a key level / booster while open, tapped or at CE, until filled or
   inverted (2.4). New: once a candle **body closes beyond the CE** (against the gap), the FVG is
@@ -843,7 +858,8 @@ C3 is smaller than C2); no C4 entry past that 50%.
 | Y19 | IFVG: tradable on any retest until invalidated; first retest ★ (video 10) | Rule change + Phase 4 test | 2.4 |
 | Y20 | Volume imbalances and gaps as PD arrays (video 10) | New PD array | 2.4 / 1.7 F |
 
-Y1–Y17 were signed off on 27 Dec 2026 and are spec Section 7. Y18–Y20 are awaiting sign-off.
+Y1–Y17 were signed off on 27 Dec 2026 and are spec Section 7. Y18–Y20 were signed off on 28 Dec 2026
+as part of his FVG model, which replaced spec 2.4.
 
 Everything marked "Phase 4" is tested, not assumed. The detectors are built in Phase 2 steps
 4 (structure, Y4), 7 (liquidity, Y14), 8 (sessions, OTE, profiles: Y8, Y10, Y11, Y16) and 9

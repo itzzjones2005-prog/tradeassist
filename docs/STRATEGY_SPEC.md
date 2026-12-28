@@ -51,7 +51,7 @@ Default: when W1/D1/H4 disagree, **wait for the lower timeframe to realign** wit
 
 **What raises confidence that C3 will expand** [CONFIRMED]
 1. Sweep and reclaim (the C2 rule above).
-2. The sweep happens into a higher-timeframe key level / PD array (order block, FVG, IFVG, breaker, or premium/discount extreme).
+2. The sweep happens into a higher-timeframe key level / PD array (order block, FVG, IFVG, volume imbalance or opening gap (2.4), breaker, or premium/discount extreme).
 3. A protected swing is in place.
 
 **[CONFIRMED] Outcomes for C3**
@@ -118,7 +118,7 @@ For extra edge, each candle in the sequence should close on the correct side of 
 **F. Edge boosters** [CONFIRMED as bonuses, not requirements]
 They never change the grade; they rank setups *within* a grade, shown as stars (e.g. **A ★★**).
 1. **C2 closes beyond C1's midpoint**: above it in bullish, below it in bearish.
-2. **Sweep into a key level / PD array** on the higher timeframe: order block, FVG, IFVG, breaker, premium/discount extreme, S/R level or S&D zone (pending 1.12).
+2. **Sweep into a key level / PD array** on the higher timeframe: order block, FVG, IFVG, volume imbalance or opening gap (2.4), breaker, premium/discount extreme, S/R level or S&D zone (pending 1.12).
 3. **Sweep at a psychological level** [CONFIRMED]: within 0.1 × ATR(14) of a round number.
 
 | Market | Round levels |
@@ -290,34 +290,80 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 - On that touch, a body close beyond the 50% level = the OB failed (no trade, or exit).
 - A body close beyond the far end of the OB candle = the OB is broken. It becomes a **breaker block** only if the conditions in 2.5 are met.
 
-### 2.4 Fair value gaps (FVG) and inverse FVGs (IFVG) [CONFIRMED]
-**Definition:** a 3-candle pattern where candle 1's wick and candle 3's wick don't overlap. The gap between them (at candle 2) is the FVG.
-- Bullish FVG: candle 3's low is above candle 1's high. Bearish: candle 3's high is below candle 1's low.
-- **Timeframes** [CONFIRMED]: D1 / H4 / H1 as key levels, boosters and targets; M15 / M5 for entries and confirmation.
+### 2.4 Fair value gaps (FVG): TTrades model [CONFIRMED 2026-12-28, replaces the earlier 2.4]
+Source: TTrades video "Understanding Fair Value Gaps" and its PDF (notes: video 10). The engine
+filters at the end (size, timeframes) are ours; everything else is his model.
 
-**Which FVGs count**
-- **Minimum size:** the gap must be at least 0.1 × ATR(14) of its timeframe. Smaller gaps are noise.
-- **Quality tag:** an FVG created by a displacement move (1.11) is tagged *displacement FVG*.
-- **HTF use (D1 / H4 / H1):** only displacement FVGs count as key levels or liquidity targets. This keeps the higher-timeframe map clean.
-- **LTF use (M15 / M5):** any FVG above the minimum size counts, because the setup is already filtered by the higher timeframe.
+**Definition:** a 3-candle pattern where candle 1's wick and candle 3's wick don't overlap. The
+space between them (at candle 2) is the FVG.
+- **BISI** (buy-side imbalance, sell-side inefficiency) = bullish FVG: candle 3's low is above
+  candle 1's high.
+- **SIBI** (sell-side imbalance, buy-side inefficiency) = bearish FVG: candle 3's high is below
+  candle 1's low.
 
-**Lifecycle: one FVG, several states**
-| State | Happens when | Effect |
+**Three reference points:** the **start** (near edge, reached first on a return), the
+**consequent encroachment (CE)** = the 50% level, and the **fill** (far edge).
+
+**Respected or not** (the CE rule)
+- On a return, a respected FVG shows one of three reactions: a wick into it that closes back
+  out; a reach to the CE that closes back out; or a small opposite FVG built inside it. In every
+  case the **closes stay on the right side of the CE**. A wick past the CE is fine.
+- **Not respected:** a candle **body closes beyond the CE** (against the gap). From then on it no
+  longer counts as a key level, booster or entry. It stays a liquidity target until filled.
+
+**Lifecycle**
+| State | Happens when | Counts as key level / entry | Counts as target |
+|---|---|---|---|
+| Open | Formed, not yet revisited | Yes | Yes |
+| Tapped | Price enters the gap, closes stay outside the CE | Yes | Yes |
+| CE reached | Price trades to the CE, closes stay outside it | Yes (the key test) | Yes |
+| Not respected | A body close beyond the CE | No | Yes, until filled |
+| Filled | Price trades through the far edge | No | No |
+| Inverted | A body close beyond the far edge | Becomes an inversion (below) | No |
+
+**Inversion (IFVG)**
+- A failed FVG (body close beyond its far edge) flips: an old SIBI becomes **support** on the
+  buy side of the curve, an old BISI becomes **resistance** on the sell side.
+- The retest **doesn't need to be immediate**: it can come after a consolidation, and the
+  inversion can be used **more than once**. It is valid on every retest until a body closes back
+  beyond its CE. The **first retest gets a ★**. **[PHASE 4 TEST]:** first retest only vs any retest.
+
+**Volume imbalance (VI) and opening gap** (also PD arrays)
+- **Volume imbalance:** two consecutive candles whose bodies don't overlap (candle 2 opens beyond
+  candle 1's close) while the wicks do. Zone = candle 1's close to candle 2's open.
+- **Opening gap:** the wicks don't overlap either (no trading at all between the two candles),
+  e.g. index session opens and Monday opens. Zone = candle 1's extreme to candle 2's extreme.
+- Both use the same start / CE / fill points and the same CE rule as an FVG.
+
+**Entries into an FVG (or VI / gap)**
+| Entry | Limit at | Note |
 |---|---|---|
-| Open | Formed, not yet revisited | Fully valid |
-| Tapped | Price enters the gap | Still valid |
-| CE reached | Price trades to the gap's 50% level (consequent encroachment) | Still valid; the key test |
-| Filled | Price trades through the whole gap | No longer a target or key level |
-| Inverted | A body close beyond the far edge | Becomes an IFVG |
+| **IOFED** | the start (near edge): first touch | most fills, widest stop |
+| **CE** | the 50% level | his usual reference |
+| **Fill** | the far edge | fewest fills, best RR |
+- Inside an OTE setup (7.4) the default is the **first of these three levels that lies in the
+  0.62–0.79 zone**. Outside OTE, the default is the CE. **[PHASE 4 TEST]:** all three compared.
 
-**Which state matters depends on how the FVG is used**
-- **As an entry (price retraces into an LTF FVG):** the 50% level must hold. A body close beyond it = the FVG failed (no trade, or exit). This matches the 50% rule for order blocks (2.3).
-- **As a target / draw on liquidity:** TP is placed at the FVG's **near edge** (reached first, so it gets hit more reliably). The FVG is removed from the target list once fully filled.
-- **As a key-level booster:** counts while it is open, tapped or at CE; not once filled or inverted.
+**Stops for an FVG entry** (plus the 0.1 × ATR buffer and the spread on sells, 4.1)
+| Stop | Placed beyond |
+|---|---|
+| **Swing** (default) | the protected swing that started the move (as in 4.1 / 7.4) |
+| **Order block** | the extreme of the order block the move came from (2.3) |
+| **FVG end** | the extreme of the gap's middle candle (candle 2) |
+- **[PHASE 4 TEST]:** the three stops compared. The safety cap in 4.1 still applies: a stop is never
+  further away than the protected swing.
 
-**Inverse FVG (IFVG)** [CONFIRMED: a body close through the FVG]
-- A body close beyond the FVG's far edge flips it: a bullish FVG becomes a bearish IFVG (resistance), and vice versa.
-- Tradable on the **first retest**. Invalid if a body closes back through it.
+**Uses**
+- **Key level / ★ booster (1.7 F) and OTE PD array (7.4):** while open, tapped or at CE.
+- **Target / draw on liquidity (1.9):** TP at the **start** (near edge), since it is reached first;
+  removed once filled.
+
+**Engine filters** (ours, settings)
+- **Minimum size:** 0.1 × ATR(14) of its timeframe. Smaller gaps are noise.
+- **Quality tag:** an FVG created by a displacement move (1.11) is tagged *displacement FVG*.
+- **Timeframes:** D1 / H4 / H1 as key levels, boosters and targets (displacement FVGs only, to keep
+  the higher-timeframe map clean); M15 / M5 / M3 / M1 for entries and confirmation (any FVG above
+  the minimum size).
 
 ### 2.5 Breaker blocks [CONFIRMED]
 **Definition:** a failed order block, after a liquidity sweep, broken with displacement and a BOS.
@@ -362,7 +408,7 @@ CRT, S/R and S&D use the **same entry mechanics**. Only the confirmation that th
 |---|---|
 | Aggressive, confirmation-close, stop-order | The **protected swing**: C2's wick, the sweep wick, or the zone's far edge |
 | OTE retrace (7.4) | The **protected swing** (the leg's start) |
-| Retrace into LTF FVG / OB (Phase 4 comparison only) | The **far edge of that FVG / OB** |
+| Retrace into LTF FVG / OB (Phase 4 comparison only) | Swing (default), order block or FVG end, as in 2.4 |
 
 - **Safety cap:** a retrace stop is never placed further away than the protected swing; if the FVG / OB lies beyond it, the stop goes at the protected swing.
 - **Buffer** [CONFIRMED: small ATR buffer]: 0.1 × ATR(14) of the confirmation TF, **plus the current spread on sell trades** (a sell is stopped out by the ask price, which sits above the chart's bid price).
@@ -560,8 +606,9 @@ A CRT whose C1 is a multi-candle range. Listed as model **M1b** in 1.12.
   S/R and S&D setups start from the sweep or zone extreme.
 - **Levels:** 0, 0.5, 0.62, 0.705, 0.79, 1. Zone = 0.62–0.79; 0.5 = equilibrium, no entry on the
   wrong side of it.
-- **Entry:** limit at a PD array **inside** the zone (the confirmation move's FVG, an OB's mean
-  threshold, a breaker); with none, limit at **0.705**.
+- **Entry:** limit at a PD array **inside** the zone (the confirmation move's FVG / VI / gap at the
+  first of its start, CE or fill that lies in the zone (2.4), an OB's mean threshold, a breaker);
+  with none, limit at **0.705**.
 - **Stop:** beyond the protected swing + buffer (4.1).
 - **★ OTE confluence:** a PD array overlaps the zone.
 - **Re-entry:** if the first retrace is missed, a **nested OTE** on the next smaller leg (that
