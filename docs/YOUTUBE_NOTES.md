@@ -712,6 +712,19 @@ only implies:
 - It also draws the FVG, volume imbalance and opening gap side by side, and the inversion as "a
   SIBI used as support on the buy side of the curve, a BISI as resistance on the sell side".
 
+### Inversion PDFs (Inversions-TTrades-PDF.pdf and TTrades-IVFG-PDF.pdf, read 28 Dec 2026)
+Stored as `data/ttrades_pdfs/11_inversions.pdf` and `12_ifvg_trading.pdf` (git-ignored).
+- **One candle can invert several gaps:** the drawing has two stacked SIBIs at a low, and one strong
+  up-close flips both; price then holds on the upper one and continues.
+- **Old SIBI / BISI:** higher up, older SIBIs from the earlier down-leg are used as support one after
+  another as price climbs back through them.
+- **CE sequence:** a retrace that wicks to the CE but closes above it continues; a body close below
+  the CE followed by a close below the whole gap is the failure (inversion).
+- **How to trade IFVG with the fractal model:** a bullish IFVG formed right under an HTF key level
+  fails. The fix: look at the HTF candle. Once its C2 wicks above the key level, take the **bearish**
+  IFVG in its direction, with the stop above the sweep. So IFVGs are traded only with the HTF candle,
+  never into an untouched HTF key level.
+
 ### Your decision (28 Dec 2026)
 **Use his FVG model instead of the old one.** Spec 2.4 is rewritten as his model and includes
 Y18–Y20 below plus the PDF's entries and stops. The engine's own filters (0.1 × ATR minimum,

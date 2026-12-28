@@ -291,7 +291,8 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 - A body close beyond the far end of the OB candle = the OB is broken. It becomes a **breaker block** only if the conditions in 2.5 are met.
 
 ### 2.4 Fair value gaps (FVG): TTrades model [CONFIRMED 2026-12-28, replaces the earlier 2.4]
-Source: TTrades video "Understanding Fair Value Gaps" and its PDF (notes: video 10). The engine
+Source: TTrades video "Understanding Fair Value Gaps", its PDF, and his two inversion PDFs (notes:
+video 10). The engine
 filters at the end (size, timeframes) are ours; everything else is his model.
 
 **Definition:** a 3-candle pattern where candle 1's wick and candle 3's wick don't overlap. The
@@ -327,6 +328,16 @@ space between them (at candle 2) is the FVG.
 - The retest **doesn't need to be immediate**: it can come after a consolidation, and the
   inversion can be used **more than once**. It is valid on every retest until a body closes back
   beyond its CE. The **first retest gets a ★**. **[PHASE 4 TEST]:** first retest only vs any retest.
+- **Several at once:** one candle closing through two or more stacked FVGs inverts all of them.
+- **Old SIBI / BISI:** older gaps further back count too. When price later closes back through an
+  old SIBI on its way up, that SIBI becomes support (and an old BISI resistance on the way down).
+- **The CE warning:** a body close past an FVG's CE (not respected) is often the first sign; the
+  inversion itself only happens on the close beyond the far edge.
+- **Trading an IFVG (the fractal-model filter, from his "How to trade IFVG" PDF):** an IFVG is only
+  traded **in the direction of the higher-timeframe candle**, i.e. after the HTF candle has swept
+  an HTF key level (its C2 wick) and the IFVG points away from that level. An IFVG that points
+  **into** an HTF key level price has not yet reacted to is a "failed setup" and is not taken.
+  Stop beyond the sweep's swing (the protected swing).
 
 **Volume imbalance (VI) and opening gap** (also PD arrays)
 - **Volume imbalance:** two consecutive candles whose bodies don't overlap (candle 2 opens beyond
