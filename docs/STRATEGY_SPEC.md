@@ -279,8 +279,11 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 **Definition** (bullish; bearish is the mirror image): a **down candle that a later candle closes above
 the open of**, within 3 candles (est.). It is the last down candle before that close, and no candle in
 between closes below its low. It counts as an OB when:
-- **at a sweep**: the OB candle, or the candles just before it up to the confirming close, swept a
-  swing low (his "important level"); or
+- **at a sweep**: the OB candle (or its run of down candles, or the candles up to the confirming
+  close) traded below a recent, untaken **small swing low: a plain 2-candle fractal with no size rule**
+  (his dotted line, PDF 32; sweeps of the 2 × ATR swings count too). The candles after it may go
+  lower before the confirming close. Whether it also sits at an HTF "important level" is checked in
+  step 9 (confluence); or
 - **continuation**: no sweep, but in the direction of the current structure (last BOS / CHoCH). Shown
   separately; Phase 4 tests whether they earn a place.
 (Replaces the earlier "last opposite candle before a displacement move that breaks structure".)

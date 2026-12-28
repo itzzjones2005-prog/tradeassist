@@ -208,7 +208,7 @@ STRUCTURE_NOTES = ("<b>M arrows</b> = major swings: sized swings (2 × ATR) that
 
 BLOCK_LAYERS = [  # (label, filter, bull colour, bear colour, on by default, marker text)
     ("Order blocks at a sweep", lambda x: (x.type == "ob") & (x.why == "sweep"), "#1e88e5", "#e53935", True, "OB"),
-    ("Propulsion blocks", lambda x: x.type == "propulsion", "#3949ab", "#d81b60", True, "PB"),
+    ("Propulsion blocks", lambda x: x.type == "propulsion", "#3949ab", "#d81b60", False, "PB"),
     ("Breakers (★ = unicorn)", lambda x: x.type == "breaker", "#00897b", "#8e24aa", True, "BRK"),
     ("Mitigation blocks", lambda x: x.type == "mitigation", "#7cb342", "#fb8c00", False, "MIT"),
     ("Continuation order blocks", lambda x: (x.type == "ob") & (x.why == "continuation"), "#64b5f6", "#ef9a9a", False, "OB"),

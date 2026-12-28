@@ -78,3 +78,28 @@ def test_no_lookahead_cut_series():
         a = block_state(blocks(df.iloc[:cut]), at)[cols].reset_index(drop=True)
         f = block_state(full, at)[cols].reset_index(drop=True)
         pd.testing.assert_frame_equal(a, f)
+
+
+# His bullish OB picture (PDF 32, right): a drop, a small swing low (2-candle fractal, far under
+# 2 x ATR), a down candle that sweeps it, a candle that goes lower still, then a close above the
+# down candle's open.
+PICTURE = [
+    (110, 111, 109.5, 110.8), (110.8, 111, 109, 109.2), (109.2, 109.4, 104, 104.3),
+    (104.3, 105.2, 103.6, 105),      # 3: the small swing low 103.6 (his dotted line)
+    (105, 106, 104.6, 105.8), (105.8, 106.8, 105.5, 106.4),
+    (106.4, 106.6, 102.9, 103.3),    # 6: down candle sweeps 103.6 -> the OB
+    (103.3, 105.6, 102.6, 105.4),    # 7: lower low, closes below the OB's open
+    (105.4, 107.8, 105, 107.5),      # 8: closes above 106.4 -> confirmed
+    (107.5, 108, 106.6, 107),
+    (107, 107.4, 106.2, 107.2),      # 10: back to the OB line -> first touch
+]
+
+
+def test_order_block_like_his_picture_sweeps_a_small_swing():
+    df, b = run(PICTURE)
+    ob = b[b.type == "ob"]
+    assert len(ob) == 1
+    r = ob.iloc[0]
+    assert r.kind == "bull" and r.why == "sweep" and r.candle_time == df.index[6] and r.known_at == df.index[8]
+    assert r.entry == 106.4 and abs(r["mid"] - 104.85) < 1e-9 and r.bottom == 102.9
+    assert r.touched_at == df.index[10] and pd.isna(r.failed_at)
