@@ -70,6 +70,18 @@ Every primitive gets a "no lookahead" test: its values on a series cut at any ca
 - Metrics: win rate, average R, expectancy, profit factor, max drawdown, losing streaks, results by session and by symbol.
 - Out-of-sample and walk-forward testing to avoid curve-fitting.
 
+**How we test (agreed 2026-12-28):**
+1. **Core first.** Test the bare model before any filter: C2 sweep into an HTF key level → LTF CISD → entry with a protected-swing stop, 2R target, costs included. If the core has no edge after costs, filters will not create one.
+2. **One filter at a time.** Add each star / filter / blocker separately (Sections 1.7 F, 7, 8) and keep it only if it improves results on **out-of-sample** data (the years the rule was not tuned on). Expect about half not to survive.
+3. **Estimated numbers** (marked "est." in the spec) are tuned on the in-sample years only, then frozen.
+4. **Pass / fail bar, fixed before any results are seen:**
+   - at least **200 trades** in the out-of-sample period (all symbols together);
+   - expectancy **≥ +0.2R per trade after spread, slippage and commission**;
+   - profit factor ≥ 1.3; maximum drawdown ≤ 15R; longest losing streak noted;
+   - positive in at least 2 of the 3 walk-forward windows, and not carried by a single symbol.
+   Fail = refine Phase 3 or drop the rule. We do not move the bar after seeing the results.
+5. Demo trading (Phase 7) only after a pass; live only after demo matches the backtest.
+
 **Exit gate:** a written performance report. We only go on if the results justify it, or we refine Phase 3 first.
 
 ## Phase 5: Fundamental layer
