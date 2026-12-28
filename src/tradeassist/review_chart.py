@@ -72,8 +72,8 @@ def fvg_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer
     alive = z[(z.known_at < b) & (z.bottom <= hi) & (z.top >= lo)]
     fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
 
-    def key_box(r):
-        end = _end(r, ["not_respected_at", "filled_at", "inverted_at"], last)
+    def key_box(r):                                # drawn up to the first candle that touches it
+        end = _end(r, ["tapped_at"], last)
         return Box(max(r.first_candle, a), end, r.top, r.bottom, BULL if r.kind == "bull" else BEAR, r.ce)
 
     def key_rows(sub):
@@ -85,7 +85,7 @@ def fvg_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer
                 for _, r in sub.iterrows()]
 
     def shown(sub):   # alive inside the window as a key level
-        ends = sub.apply(lambda r: _end(r, ["not_respected_at", "filled_at", "inverted_at"], last), axis=1) if len(sub) else []
+        ends = sub.apply(lambda r: _end(r, ["tapped_at"], last), axis=1) if len(sub) else []
         return sub[(pd.Series(ends, index=sub.index) > a) | (sub.known_at >= a)] if len(sub) else sub
 
     fv = alive[alive.type == "fvg"]
@@ -93,10 +93,13 @@ def fvg_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer
     other = shown(fv[~fv.displacement])
     vig = shown(alive[alive.type != "fvg"])
     inv = alive[alive.inverted_at.notna() & (alive.inverted_at < b)]
-    inv = inv[inv.ifvg_invalid_at.isna() | (inv.ifvg_invalid_at > a)]
+    first_stop = inv.apply(lambda r: min([t for t in [r.ifvg_invalid_at] + list(r.ifvg_retests[:1]) if pd.notna(t)],
+                                         default=b), axis=1) if len(inv) else []
+    inv = inv[pd.Series(first_stop, index=inv.index) > a] if len(inv) else inv
     inv_boxes, inv_marks, inv_rows = [], [], []
     for _, r in inv.iterrows():
-        end = r.ifvg_invalid_at if pd.notna(r.ifvg_invalid_at) and r.ifvg_invalid_at < last else last
+        stops = [t for t in [r.ifvg_invalid_at] + list(r.ifvg_retests[:1]) if pd.notna(t)]
+        end = min(min(stops), last) if stops else last              # up to the first retest
         color = INV_BEAR if r.kind == "bull" else INV_BULL        # a failed BISI becomes resistance
         inv_boxes.append(Box(max(r.inverted_at, a), end, r.top, r.bottom, color, r.ce, dashed=True))
         for k, t in enumerate(r.ifvg_retests):
@@ -123,10 +126,11 @@ def fvg_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer
 
 
 FVG_NOTES = ("<b>Green boxes</b> = bullish FVG (BISI), <b>red</b> = bearish FVG (SIBI); the thin middle line is the CE (50%). "
-             "A box ends when the gap stops being a key level: a candle <i>body</i> closes past the CE (not respected), "
-             "price trades to the far edge (filled), or a body closes beyond it (inverted). "
+             "Each box runs until the first candle that touches it (mitigation); untouched gaps run to the right edge. "
+             "In the engine a touched gap stays usable until a candle <i>body</i> closes past its CE (TTrades' rule); the table "
+             "shows those later events. "
              "<b>Dashed boxes</b> are inversions: a failed BISI turns into resistance (orange), a failed SIBI into support (blue). "
-             "They run until a body closes back past their CE. <b>R1*</b> marks the first retest (gets a star), R2, R3 the later ones. "
+             "Each runs until its first retest, marked <b>R1*</b> (gets a star); later retests R2, R3 are still marked. "
              "Shown by default: gaps made by a displacement move (the ones used as key levels on D1/H4/H1). Tick "
              "<i>Other FVGs</i> to see all gaps above 0.1 x ATR (used for entries on M15 and below), and "
              "<i>Displacement candles</i> to see the strong moves (D = one candle, D2/D3 = a 2-3 candle run). "

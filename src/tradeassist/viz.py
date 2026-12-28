@@ -68,9 +68,10 @@ def chart_html(df: pd.DataFrame, title: str, layers: list[Layer], notes: str = "
     lay = [{"name": l.name, "on": l.on,
             "markers": [{"time": _t(m.time), "position": m.position, "color": m.color,
                          "shape": m.shape, "text": m.text} for m in l.markers],
-            "boxes": [{"a": _t(b.start), "b": _t(b.end), "top": b.top, "bottom": b.bottom, "mid": b.mid,
-                       "color": b.color, "dashed": b.dashed} for b in l.boxes if _t(b.end) > _t(b.start)]}
+            "boxes": [_box(df, b) for b in l.boxes]}
            for l in layers]
+    for l in lay:
+        l["boxes"] = [b for b in l["boxes"] if b is not None]
     tables = "".join(_table(l) for l in layers if l.rows)
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>{html.escape(title)}</title>
@@ -102,23 +103,44 @@ const chart = LightweightCharts.createChart(document.getElementById('chart'), {{
 const series = chart.addCandlestickSeries({{ upColor:'#26a69a', downColor:'#ef5350', borderVisible:false,
   wickUpColor:'#26a69a', wickDownColor:'#ef5350', priceFormat: {{ type:'price', precision: {_precision(df)}, minMove: {10 ** -_precision(df)} }} }});
 series.setData(candles);
-layers.forEach(l => {{
-  l.series = [];
-  l.boxes.forEach(b => {{
-    const lines = [[b.top, 2], [b.bottom, 2]];
-    if (b.mid !== null) lines.push([b.mid, 1]);
-    lines.forEach(([p, w]) => {{
-      const s = chart.addLineSeries({{ color: b.color, lineWidth: w, lineStyle: b.dashed ? 2 : 0,
-        lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, visible: l.on }});
-      s.setData([{{ time: b.a, value: p }}, {{ time: b.b, value: p }}]);
-      l.series.push(s);
-    }});
-  }});
-}});
+// Zones are drawn on a transparent canvas laid over the chart, by candle position.
+const host = document.getElementById('chart');
+host.style.position = 'relative';
+const cv = document.createElement('canvas');
+cv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:3';
+host.appendChild(cv);
+function drawBoxes() {{
+  const w = host.clientWidth, h = host.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (cv.width !== w * dpr || cv.height !== h * dpr) {{
+    cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  }}
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const plotW = w - chart.priceScale('right').width();
+  const ts = chart.timeScale();
+  g.save(); g.beginPath(); g.rect(0, 0, plotW, h - ts.height()); g.clip();
+  layers.filter(l => l.on).forEach(l => l.boxes.forEach(b => {{
+    const half = ts.options().barSpacing * 0.45;          // logicalToCoordinate only takes whole candles
+    const xa = ts.logicalToCoordinate(b.a), xb = ts.logicalToCoordinate(b.b);
+    if (xa === null || xb === null) return;
+    const x1 = xa - half, x2 = xb + half;
+    const y1 = series.priceToCoordinate(b.top), y2 = series.priceToCoordinate(b.bottom);
+    if (x1 === null || x2 === null || y1 === null || y2 === null) return;
+    g.globalAlpha = 0.16; g.fillStyle = b.color; g.fillRect(x1, y1, x2 - x1, y2 - y1);
+    g.globalAlpha = 0.9; g.strokeStyle = b.color; g.lineWidth = 1; g.setLineDash(b.dashed ? [5, 3] : []);
+    g.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    if (b.mid !== null) {{
+      const ym = series.priceToCoordinate(b.mid);
+      g.globalAlpha = 0.7; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x1, ym); g.lineTo(x2, ym); g.stroke();
+    }}
+  }}));
+  g.restore();
+}}
+(function loop() {{ drawBoxes(); requestAnimationFrame(loop); }})();
 function redraw() {{
   const m = layers.filter(l => l.on).flatMap(l => l.markers).sort((a, b) => a.time - b.time);
   series.setMarkers(m);
-  layers.forEach(l => l.series.forEach(s => s.applyOptions({{ visible: l.on }})));
 }}
 const bar = document.getElementById('toggles');
 layers.forEach((l, i) => {{
@@ -132,6 +154,15 @@ chart.timeScale().fitContent();
 new ResizeObserver(() => chart.applyOptions({{ width: document.getElementById('chart').clientWidth }}))
   .observe(document.getElementById('chart'));
 </script></body></html>"""
+
+
+def _box(df: pd.DataFrame, b: Box) -> dict | None:
+    """A box in candle positions: from the first candle at/after start to the last candle at/before end."""
+    i = int(df.index.searchsorted(b.start, side="left"))
+    j = int(df.index.searchsorted(b.end, side="right")) - 1
+    if i >= len(df) or j < i:
+        return None
+    return {"a": i, "b": j, "top": b.top, "bottom": b.bottom, "mid": b.mid, "color": b.color, "dashed": b.dashed}
 
 
 def _precision(df: pd.DataFrame) -> int:
