@@ -1124,7 +1124,9 @@ C3 is smaller than C2); no C4 entry past that 50%.
 
 Y1–Y17 were signed off on 27 Dec 2026 and are spec Section 7. Y18–Y20 were signed off on 28 Dec 2026
 as part of his FVG model, which replaced spec 2.4.
-Y21–Y38 (blog PDF sweep, round 2) were signed off on 28 Dec 2026 and are spec Section 8.
+Y21–Y38 (blog PDF sweep, round 2) were signed off on 28 Dec 2026 and are spec Section 8. Y21 was
+changed the same day at your request: the engine reads Deriv's own candles (as on MT5); New York
+candles are only a Phase 4 comparison.
 
 Everything marked "Phase 4" is tested, not assumed. The detectors are built in Phase 2 steps
 4 (structure, Y4), 7 (liquidity, Y14), 8 (sessions, OTE, profiles: Y8, Y10, Y11, Y16) and 9

@@ -723,11 +723,15 @@ Source: 38 free TTrades blog PDFs (notes: "Blog PDF sweep, round 2"). Where a ru
 with an earlier section, **Section 8 wins**. Numbers marked (est.) are our estimates, checked on the
 review charts and in Phase 4.
 
-### 8.1 New York-aligned candles (Y21) [CONFIRMED] — data change, built first
-- D1 opens **18:00 New York**; H4 opens **18:00, 22:00, 02:00, 06:00, 10:00, 14:00 NY**; W1 opens
-  **Sunday 18:00 NY**. Built from M1, daylight saving handled, stored next to Deriv's own candles.
-- All CRT / fractal-model reading (C1–C4, C2/C3 closures, PDH/PDL, PWH/PWL, OTE anchors, day types,
-  weekly profiles) uses these candles. Deriv's GMT candles are kept for comparison only.
+### 8.1 Which candles the engine reads (Y21) [CONFIRMED 2026-12-28, changed the same day]
+- **Default: Deriv's own candles**, exactly as they appear on your MT5 chart (server time GMT+0). Every
+  candle the engine talks about (C1–C4, C2/C3 closures, PDH/PDL, PWH/PWL, OTE anchors, day types,
+  weekly profiles) is a candle you can find on MT5. Chosen so signals never disagree with your screen.
+- **Clock-time rules stay in New York time** as signed off: sessions, killzones (7.11), time-level
+  opens (8.3), midnight open and the 7-hour profile (7.10). These are times of day, not MT5 candles.
+- **New York-aligned candles** (D1 18:00 NY, H4 18/22/02/06/10/14 NY, W1 Sunday 18:00; TTrades'
+  own) are built and stored (`data/ny_candles.py`) but used **only as a Phase 4 comparison**: the model
+  is backtested on both, and you are shown the result. Nothing changes unless you decide so then.
 
 ### 8.2 Order-block family (Y22) [CONFIRMED]
 - **OB entry line** = the open of the OB candle (zone and 50% rule in 2.3 unchanged).
@@ -786,7 +790,7 @@ a retrace of 20–30% of the week's range is a valid counter-trend target zone.
 ### 8.8 Where each rule is built
 | Step | Rules |
 |---|---|
-| Phase 2 step 0 (data) | 8.1 |
+| Phase 2 step 0 (data) | 8.1 (NY candles for the Phase 4 comparison) |
 | 4 Structure | 8.4 (CISD timing, new protected swing) |
 | 5 Order blocks | 8.2 |
 | 7 Liquidity | 8.5 lookback, 8.6 ADR, 8.7 |
