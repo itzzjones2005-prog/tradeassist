@@ -2,14 +2,15 @@
 
 Demand shown; supply is the mirror image.
 
-* Base + departure ('base'): a base of 1-6 candles, each with a body at most half its own range,
-  then a departure: up to `depart_within` up candles right after the base, one of which leaves a
+A zone is a price range left by a brief consolidation that price moved away from sharply.
+
+* Base + departure ('base'): a base of 2-6 candles (a brief consolidation), each with a body at most
+  half its own range, then a sharp move away (departure): up to `depart_within` up candles right after the base, one of which leaves a
   bullish FVG and closes above the base's highest high. No size rule.
   Pattern from the move into the base (the `lead` candles before it): up -> RBR (continuation),
   down -> DBR (reversal). Supply: DBD / RBD.
-* Last opposite candle ('candle'): the last down candle (with a body over half its range, so not a
-  base candle) before such a departure. Zone = that candle wick to wick. Overlaps with order blocks
-  (2.3), kept apart so Phase 4 can judge it.
+* Last opposite candle ('candle', off by default: `include_candle`): the last down candle before such
+  a departure, wick to wick. It is not a consolidation and order blocks (2.3) already cover it.
 * Edges: proximal (near) = the highest body in the base; distal (far) = the lowest wick.
 * Tests: a test = price trades into the proximal edge after having been away from it. Tradable on
   the 1st and 2nd test only. Broken = a body close below the distal edge.
@@ -30,7 +31,9 @@ SD_COLUMNS = ["kind", "why", "pattern", "proximal", "distal", "top", "bottom", "
 
 @dataclass(frozen=True)
 class SDSettings:
+    base_min: int = 2               # fewest candles in a base (a consolidation, not one candle)
     base_max: int = 6               # most candles in a base
+    include_candle: bool = False    # also the single last-opposite-candle zones
     base_body: float = 0.5          # base candle: body at most this share of its range
     depart_within: int = 3          # departure candles in which the FVG must appear
     lead: int = 3                   # candles before the base that tell RBR from DBR
@@ -77,7 +80,9 @@ def sd_zones(df: pd.DataFrame, settings: SDSettings = SDSettings()) -> pd.DataFr
                 while b0 - 1 >= 0 and e - b0 + 1 < s.base_max and small[b0 - 1]:
                     b0 -= 1
                 why = "base"
-            elif opp[e]:
+                if e - b0 + 1 < s.base_min:
+                    continue
+            elif s.include_candle and opp[e]:
                 b0, why = e, "candle"
             else:
                 continue

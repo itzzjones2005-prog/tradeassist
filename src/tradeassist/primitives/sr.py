@@ -17,6 +17,8 @@ Resistance shown; support is the mirror image.
 * Break: a body close beyond the outer edge (above the top for resistance). A valid zone flips to the
   opposite role straight away (old resistance becomes support); a candidate zone is dropped. A
   flipped zone is removed for good when a body closes back through it.
+* `level` = the outer edge (resistance: the highest wick; support: the lowest wick): the price that
+  price has not been able to close through. Charts draw this line; the engine keeps both edges.
 * H4 / H1 merging (2.1) is done where both timeframes are used (step 9).
 
 No lookahead: a touch is known 2 candles after the touch candle (when its fractal is confirmed).
@@ -32,7 +34,7 @@ import pandas as pd
 from .structure import Structure, market_structure
 from .swings import fractals
 
-SR_COLUMNS = ["role", "top", "bottom", "why", "first_time", "valid_at", "valid_pos", "touches",
+SR_COLUMNS = ["role", "level", "top", "bottom", "why", "first_time", "valid_at", "valid_pos", "touches",
               "flipped_at", "removed_at", "history"]
 
 
@@ -134,7 +136,7 @@ def sr_zones(df: pd.DataFrame, settings: SRSettings = SRSettings(), structure: S
     for z in done + zones:
         if z["valid"] < 0:
             continue
-        rows.append([z["orig"], z["top"], z["bottom"], z["why"], idx[z["first"]], idx[z["valid"]], z["valid"],
+        rows.append([z["orig"], z["top"] if z["orig"] == "resistance" else z["bottom"], z["top"], z["bottom"], z["why"], idx[z["first"]], idx[z["valid"]], z["valid"],
                      [idx[p] for p in z["touches"]], idx[z["flipped"]] if z["flipped"] >= 0 else pd.NaT,
                      idx[z["removed"]] if z["removed"] >= 0 else pd.NaT,
                      [(idx[k], a, b) for k, a, b in z["hist"]]])
@@ -155,5 +157,6 @@ def sr_state(z: pd.DataFrame, at: pd.Timestamp) -> pd.DataFrame:
     edges = [max((e for e in hist if e[0] <= at), key=lambda e: e[0]) for hist in k.history]
     k["top"] = [e[1] for e in edges]
     k["bottom"] = [e[2] for e in edges]
+    k["level"] = [t if r == "resistance" else b for r, t, b in zip(k.role, k.top, k.bottom)]
     k["touches_so_far"] = [sum(1 for e in hist if e[0] <= at) for hist in k.history]   # known touches
     return k

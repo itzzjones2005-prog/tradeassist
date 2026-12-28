@@ -39,7 +39,7 @@ def test_resistance_from_two_touches_then_flip_and_removal():
     assert r.why == "touches + flip"
     st = sr_state(z, df.index[11])
     first = st[st.first_time == df.index[3]].iloc[0]
-    assert (first.top, first.bottom) == (103.2, 101.5) and first.role_now == "resistance"
+    assert (first.top, first.bottom, first.level) == (103.2, 101.5, 103.2) and first.role_now == "resistance"
     assert first.touches_so_far == 2
 
 
@@ -105,7 +105,7 @@ def test_no_fvg_no_zone():
 def test_sd_properties_and_no_lookahead():
     df = walk()
     z = sd_zones(df)
-    assert set(z.why) == {"base", "candle"} and set(z.pattern) <= {"RBR", "DBR", "DBD", "RBD"}
+    assert set(z.why) == {"base"} and (z.candles >= 2).all() and set(z.pattern) <= {"RBR", "DBR", "DBD", "RBD"}
     assert ((z.kind == "demand") == (z.proximal >= z.distal)).all()
     for _, r in z.iterrows():
         for e in ("test1_at", "test2_at", "broken_at"):
@@ -125,3 +125,9 @@ def test_wick_far_past_the_zone_is_a_sweep_not_a_new_edge():
     df, z = sr_run(rows)
     r = sr_state(z, df.index[11])[lambda k: k.first_time == df.index[3]].iloc[0]
     assert r.touches_so_far == 2 and r.top == 103
+
+
+def test_one_candle_is_not_a_consolidation():
+    rows = [SD[0], SD[1], SD[2], (102, 102.6, 101.5, 102.2), (102.2, 104, 102.1, 103.9), (103.9, 105, 103.8, 104.8)]
+    df = frame(rows)
+    assert sd_zones(df)[lambda z: z.kind == "demand"].empty

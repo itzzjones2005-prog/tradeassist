@@ -266,32 +266,32 @@ def zone_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Laye
     pad = 3 * (win.high - win.low).mean()
     lo, hi = win.low.min() - pad, win.high.max() + pad
     near = lambda z: (z.top >= lo) & (z.bottom <= hi)
+    lvl_near = lambda z: (z.level >= lo) & (z.level <= hi)
 
     sr = sr_zones(df)
-    sr = sr[(sr.valid_at < b) & (sr.removed_at.isna() | (sr.removed_at > a)) & near(sr)]
+    sr = sr[(sr.valid_at < b) & (sr.removed_at.isna() | (sr.removed_at > a)) & lvl_near(sr)]
     sr_boxes, sr_marks, sr_rows = [], [], []
     for _, r in sr.iterrows():
         end = r.removed_at if pd.notna(r.removed_at) else last
         col = "#c62828" if r.role == "resistance" else "#2e7d32"
-        if pd.notna(r.flipped_at):
-            sr_boxes.append(Box(r.first_time, r.flipped_at, r.top, r.bottom, col))
+        if pd.notna(r.flipped_at):                         # one line at the level; dashed once flipped
+            sr_boxes.append(Box(r.first_time, r.flipped_at, r.level, r.level, col))
             new = "#2e7d32" if r.role == "resistance" else "#c62828"
-            sr_boxes.append(Box(r.flipped_at, end, r.top, r.bottom, new, dashed=True))
+            sr_boxes.append(Box(r.flipped_at, end, r.level, r.level, new, dashed=True))
         else:
-            sr_boxes.append(Box(r.first_time, end, r.top, r.bottom, col))
+            sr_boxes.append(Box(r.first_time, end, r.level, r.level, col))
         for t in r.touches:
             if a <= t < b:
                 sr_marks.append(Marker(t, "aboveBar" if (r.role == "resistance") != (pd.notna(r.flipped_at) and t > r.flipped_at)
                                        else "belowBar", col, "circle", "T"))
-        sr_rows.append({"zone": r.role, "top": r.top, "bottom": r.bottom, "valid because": r.why,
+        sr_rows.append({"level": r.role, "price": r.level, "valid because": r.why,
                         "first touch (UTC)": fmt(r.first_time), "valid from (UTC)": fmt(r.valid_at),
                         "touches": len(r.touches), "flipped (UTC)": fmt(r.flipped_at), "removed (UTC)": fmt(r.removed_at)})
 
     sd = sd_zones(df)
     sd = sd[(sd.known_at < b) & near(sd)]
-    layers = [Layer("Support / resistance (dashed = flipped)", sr_marks, sr_rows, True, sr_boxes)]
-    for label, why, on in (("Supply & demand: base + departure", "base", True),
-                           ("Supply & demand: last opposite candle", "candle", False)):
+    layers = [Layer("Support / resistance levels (dashed = flipped)", sr_marks, sr_rows, True, sr_boxes)]
+    for label, why, on in (("Supply & demand zones", "base", True),):
         part = sd[sd.why == why]
         boxes, rows = [], []
         for _, r in part.iterrows():
@@ -309,14 +309,14 @@ def zone_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Laye
     return layers
 
 
-ZONE_NOTES = ("<b>Support / resistance</b> (red = resistance, green = support): a touch (T) is a candle that turns into a "
-              "small swing, whose wick reaches the zone and which closes back outside it; touches at least 5 candles "
-              "apart. Valid after 2 touches, or 1 touch at a major swing. The box runs from the highest wick to the "
-              "nearest body; a wick far past it is a sweep and does not widen it. A body close through it flips it (dashed, new colour); a close back "
-              "through removes it. <b>Supply & demand</b> (blue = demand, orange = supply): a base of 1-6 small-body "
-              "candles, then a departure that leaves an FVG; proximal edge = the nearest body in the base, distal = "
-              "the far wick. Tradable on the 1st and 2nd test; the box ends at the 2nd test or when a body closes "
-              "past the distal edge. Tick <i>last opposite candle</i> for single-candle zones. No ATR is used.")
+ZONE_NOTES = ("<b>Support / resistance</b> (red = resistance, green = support): a level price has not been able to close "
+              "through. A touch (T) is a candle that turns into a small swing, whose wick reaches the level and which "
+              "closes back on its side; touches at least 5 candles apart. Valid after 2 touches, or 1 touch at a major "
+              "swing. The line is at the highest wick (resistance) or lowest wick (support). A body close through it "
+              "flips it (dashed, new colour); a close back through removes it. <b>Supply & demand</b> (blue = demand, "
+              "orange = supply): a price range left by a brief consolidation (2-6 small-body candles) that price moved "
+              "away from sharply (the move leaves an FVG). The box runs from the nearest body in the base to the far "
+              "wick, until the 2nd test or a body close past the far edge. No ATR is used.")
 
 
 def main(argv=None) -> int:

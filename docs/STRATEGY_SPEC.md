@@ -240,6 +240,8 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 ### 2.1 Support & resistance (for M2) [CONFIRMED]
 **Timeframes** [CONFIRMED]: H4 and H1. When an H4 and an H1 zone overlap, they merge into one zone, labelled H4.
 
+**What it is** [your words, 2026-12-28]: a **level price hasn't been able to break through**. Charts draw it as **one line** at the outer edge (resistance: the highest wick of the touches; support: the lowest). The engine keeps the zone edges below for entries and stops.
+
 **A level is valid when it is any of these** [CONFIRMED]
 1. **Multiple touches:** price reacted at it at least 2 times.
 2. **Role reversal (flip):** an old resistance broken and now acting as support, or the reverse.
@@ -266,10 +268,12 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 - D1 / H4 / H1 zones are setup zones. M15 zones are used to **refine** the entry inside a higher-TF zone, not as setups on their own.
 
 **Two ways a zone forms** [CONFIRMED: both count]
-1. **Base + departure:** a base of 1–6 candles followed by a departure [CHANGED 2026-12-28, no ATR]: up to 3 candles in the move's direction right after the base, one of which leaves an **FVG** (2.4) and closes beyond the base's far wick.
+**What it is** [your words, 2026-12-28]: a **price range identified by a sharp move away from a brief consolidation**. Drawn as a box.
+
+1. **Base + departure:** a base of **2–6** candles (a brief consolidation; one candle is not a consolidation) followed by a departure [CHANGED 2026-12-28, no ATR]: up to 3 candles in the move's direction right after the base, one of which leaves an **FVG** (2.4) and closes beyond the base's far wick.
    - Base candle: body ≤ 50% of its own range. No size limit on the whole base.
    - RBR / DBR (and DBD / RBD) is read from the 3 candles before the base.
-2. **Last opposite candle before the move:** the last down candle (body over 50% of its range) before such a departure (demand), or the last up candle before a drop (supply).
+2. ~~**Last opposite candle before the move**~~ [DROPPED 2026-12-28: not a consolidation, and order blocks (2.3) already cover it. Kept in the engine as an off setting.]
    - Note: this overlaps with order blocks. 2.3 will decide whether they are one concept or two.
 
 **Patterns** [CONFIRMED: all four]
