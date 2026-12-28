@@ -21,8 +21,8 @@ Inversion: a bullish zone that inverts becomes resistance (and the reverse). Ret
 each time price comes back into it after having left it; it stays valid until a body closes back
 beyond its CE (ifvg_invalid_at). The first retest gets a star (handled by the strategy).
 
-No size filter and no ATR (changed 2026-12-28): every gap counts, as he marks them. Which
-timeframes use which zones is decided by the strategy.
+Engine filters (ours): minimum size 0.1 x ATR(14); `displacement` = the move that made the zone
+was a displacement move (1.11). Which timeframes use which zones is decided by the strategy.
 
 No lookahead: a zone exists once its last candle has closed (known_at = that candle's open time).
 Event columns look forward in time; strategy code must only use them through `zone_state(…, at)`,
@@ -35,19 +35,24 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from .displacement import DisplacementSettings, displacement, displacement_candles
+from .indicators import atr as _atr
 
 EVENTS = ["tapped_at", "ce_at", "not_respected_at", "filled_at", "inverted_at"]
-ZONE_COLUMNS = (["type", "kind", "top", "bottom", "ce", "start_price", "fill_price", "height",
-                 "first_candle", "known_at", "known_pos"] + EVENTS
+ZONE_COLUMNS = (["type", "kind", "top", "bottom", "ce", "start_price", "fill_price", "size_atr",
+                 "displacement", "first_candle", "known_at", "known_pos"] + EVENTS
                 + ["ifvg_retests", "ifvg_invalid_at"])
 
 
 @dataclass(frozen=True)
 class FVGSettings:
+    min_size_atr: float = 0.1
+    atr_period: int = 14
     max_age: int = 2000               # candles a zone is followed for
     max_retests: int = 5              # inversion retests recorded
     include_vi: bool = True
     include_gaps: bool = True
+    displacement: DisplacementSettings = DisplacementSettings()
 
 
 def _first(mask: np.ndarray, offset: int) -> int:
@@ -58,7 +63,7 @@ def _first(mask: np.ndarray, offset: int) -> int:
     return offset + k if mask[k] else -1
 
 
-def _candidates(df: pd.DataFrame, s: FVGSettings) -> list[tuple]:
+def _candidates(df: pd.DataFrame, a: np.ndarray, s: FVGSettings) -> list[tuple]:
     o, h, l, c = (df[k].to_numpy(float) for k in ("open", "high", "low", "close"))
     out = []                                   # (type, kind, top, bottom, first_pos, last_pos)
     n = len(df)
@@ -83,20 +88,26 @@ def _candidates(df: pd.DataFrame, s: FVGSettings) -> list[tuple]:
     return out
 
 
-def zones(df: pd.DataFrame, settings: FVGSettings = FVGSettings()) -> pd.DataFrame:
-    """All FVGs / VIs / gaps, with their lifecycle events.
+def zones(df: pd.DataFrame, settings: FVGSettings = FVGSettings(), atr: pd.Series | None = None) -> pd.DataFrame:
+    """All FVGs / VIs / gaps above the minimum size, with their lifecycle events.
 
     Indexed by known_at (the open time of the zone's last candle). One row per zone.
     """
     s = settings
+    a = (_atr(df, s.atr_period) if atr is None else atr).to_numpy()
     h, l, c = (df[k].to_numpy(float) for k in ("high", "low", "close"))
+    disp = displacement_candles(df, displacement(df, s.displacement, atr=None if atr is None else atr))
     idx = df.index
     n = len(df)
     rows = []
-    for typ, kind, top, bottom, p1, p3 in _candidates(df, s):
+    for typ, kind, top, bottom, p1, p3 in _candidates(df, a, s):
         size = top - bottom
+        if not np.isfinite(a[p3]) or a[p3] <= 0 or size < s.min_size_atr * a[p3]:
+            continue
         ce = (top + bottom) / 2
         bull = kind == "bull"
+        mid = p3 - 1 if typ == "fvg" else p3   # the candle that made the move
+        made_by_disp = bool(disp[mid] == (1 if bull else -1))
         j0, j1 = p3 + 1, min(n, p3 + 1 + s.max_age)
         hh, ll, cc = h[j0:j1], l[j0:j1], c[j0:j1]
         if bull:
@@ -124,7 +135,7 @@ def zones(df: pd.DataFrame, settings: FVGSettings = FVGSettings()) -> pd.DataFra
                     if len(retests) >= s.max_retests:
                         break
         rows.append([typ, kind, top, bottom, ce, top if bull else bottom, bottom if bull else top,
-                     size, idx[p1], idx[p3], p3]
+                     size / a[p3], made_by_disp, idx[p1], idx[p3], p3]
                     + [idx[e] if e >= 0 else pd.NaT for e in ev]
                     + [retests, idx[invalid] if invalid >= 0 else pd.NaT])
     out = pd.DataFrame(rows, columns=ZONE_COLUMNS)

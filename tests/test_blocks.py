@@ -9,7 +9,8 @@ from test_structure import ROWS, SET, frame, walk
 
 def run(rows=ROWS):
     df = frame(rows)
-    return df, blocks(df, BlockSettings(structure=SET))
+    atr = pd.Series(1.0, index=df.index)
+    return df, blocks(df, BlockSettings(structure=SET), atr=atr)
 
 
 # swing high 110 (candle 4) and low 100.5 (candle 8) from ROWS; then:
@@ -102,3 +103,29 @@ def test_order_block_like_his_picture_sweeps_a_small_swing():
     assert r.kind == "bull" and r.why == "sweep" and r.candle_time == df.index[6] and r.known_at == df.index[8]
     assert r.entry == 106.4 and abs(r["mid"] - 104.85) < 1e-9 and r.bottom == 102.9
     assert r.touched_at == df.index[10] and pd.isna(r.failed_at)
+
+
+# His bullish breaker picture: Low, High (a down candle), lower low that sweeps the Low, then a big
+# candle closing above the High. The box is the up candle just before the High candle.
+BREAKER = [
+    (100, 101, 99.5, 100.8), (100.8, 101.2, 100, 100.2),
+    (100.2, 100.5, 98, 98.4),        # 2: the Low 98
+    (98.4, 100, 98.3, 99.8),
+    (99.8, 102, 99.6, 101.8),        # 4: last up candle before the High -> the breaker box
+    (101.8, 103, 101.2, 101.5),      # 5: the High 103 (a down candle)
+    (101.5, 101.8, 99, 99.2),
+    (99.2, 99.5, 97, 97.3),          # 7: lower low 97, sweeps 98
+    (97.3, 99, 97.1, 98.8),
+    (98.8, 103.8, 98.6, 103.5),      # 9: closes above 103 -> breaker
+    (103.5, 104, 101.9, 103.8),      # 10: back into the box -> first touch
+]
+
+
+def test_bullish_breaker_like_his_picture():
+    df, b = run(BREAKER)
+    br = b[(b.type == "breaker") & (b.kind == "bull")]
+    assert len(br) == 1
+    r = br.iloc[0]
+    assert r.why == "swept the low" and r.known_at == df.index[9]
+    assert r.candle_time == df.index[4] and r.candles == 1 and (r.top, r.bottom) == (102, 99.6)
+    assert r.touched_at == df.index[10]

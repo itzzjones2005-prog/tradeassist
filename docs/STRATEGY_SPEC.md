@@ -2,15 +2,15 @@
 
 Status markers: **[CONFIRMED]** = agreed · **[OPEN]** = needs your answer · **[PROPOSED]** = my suggested precise rule, awaiting your OK
 
-> **ATR only in risk** [CONFIRMED 2026-12-28, your instruction]: zones, swings, structure, FVGs and blocks are
-> marked exactly as TTrades draws them, with **no ATR size rules**. ATR is used only for risk: the stop
-> buffer (4.1, 6.6) and stop-width caps (6.5 step 3). The 50% levels (CE, mean threshold) are used by the
-> engine but **not drawn** on charts.
-> Rules further down that still mention ATR outside risk are **marked for a non-ATR replacement**, decided
-> when we build them: 1.6 round-number distance (0.1 ATR), 1.9 equal highs/lows (0.1 ATR), 1.8 target
-> tie-break (0.25 ATR), 2.2 S/R reaction (1 ATR) and width cap (0.5 ATR), 2.2 S&D base span (1 ATR),
-> 7.6 large leg (D1 ATR) and ★ distance (0.1 ATR), 7.8 failure swing (0.25 / 1 D1 ATR), 7.9 day types
-> (0.3 D1 ATR), 8.5 consolidation (1.5 ATR), 8.6 body stop (0.5 ATR).
+> **ATR scope** [CONFIRMED 2026-12-28, your instruction]: swing points (1.10), structure (1.3), displacement
+> (1.11) and FVGs (2.4) stay **as approved**. Everything from the order-block family on uses **no ATR**:
+> zones are marked exactly as TTrades draws them. ATR stays in the risk part only: the stop buffer
+> (4.1, 6.6), stop-width caps (6.5) and stop / target sizing. The 50% levels of blocks (mean threshold)
+> are used by the engine but **not drawn**.
+> Later rules that still mention ATR outside risk are **marked for a non-ATR replacement**, decided when
+> we build them: 1.6 round-number distance, 1.9 equal highs/lows, 1.8 target tie-break, 2.2 S/R reaction
+> and width cap, 2.2 S&D base span, 7.6 large leg and ★ distance, 7.8 failure swing, 7.9 day types,
+> 8.5 consolidation, 8.6 body stop.
 
 ---
 
@@ -33,10 +33,10 @@ Status markers: **[CONFIRMED]** = agreed · **[OPEN]** = needs your answer · **
 6. **Relevant / failure swings on D1** (7.8), with the day type (7.9) and, for New York, the 7-hour profile (7.10).
 
 ### 1.3 Structure break rule [CONFIRMED in principle]
-A BOS/CHoCH requires a **candle close beyond the swing point** (his breakout, PDF 17) [CHANGED 2026-12-28: no ATR displacement test].
-A wick beyond the swing that closes back inside = **liquidity sweep** (manipulation), not a break.
+A BOS/CHoCH requires a **candle body close beyond the swing point, made with displacement**.
+A wick beyond the swing without a qualifying close = **liquidity sweep**, not a break.
 
-- **Displacement:** 1.11 (now only a tag, not required).
+- **Displacement:** defined in 1.11 [CONFIRMED].
 - **Swing points:** defined in 1.10 [CONFIRMED].
 
 ### 1.4 Timeframe conflict [CONFIRMED]
@@ -184,11 +184,18 @@ Two signals count:
 **Two levels** [CONFIRMED]
 | Level | Definition | Used for |
 |---|---|---|
-| **Minor swing** | His swing point (PDF 17) [CHANGED 2026-12-28]: 3 candles, the middle one has the highest high (lowest low). No size rule. | Lower-TF confirmation (CHoCH / BOS / CISD context), equal highs/lows |
+| **Minor swing** | Fractal: a high with 2 lower highs on each side (a low with 2 higher lows on each side). | Lower-TF confirmation (CHoCH / BOS / CISD context), equal highs/lows |
 | **Major swing** | A minor swing that **also** took liquidity *or* led to a BOS / CHoCH. | Bias on D1 / H4 / H1, protected highs/lows, DOL targets |
 
-- **No lookahead:** a swing only exists once its third candle has closed. The engine never treats a swing as known earlier than that.
-- ~~2-candle fractals sized by 2 × average ATR~~ [REPLACED 2026-12-28: you asked for his swing points and no ATR outside risk]. Swings are now much more frequent (about 7 a day on H1); which swings matter is decided by the rules that use them (major swings, sweeps, relevant swings), not by size.
+- [CONFIRMED] Why 2 each side: 1 gives too many small, noisy swings, and 3 confirms swings late. 2 is the standard balance. It will be a setting, and the Phase 4 backtest will compare 1, 2 and 3.
+- **No lookahead:** a fractal swing only exists once its right-hand candles have closed (2 candles later). The engine will never treat a swing as known earlier than that.
+- ~~Minimum swing size 0.5 × ATR(14)~~ [REPLACED 2026-12-27 by the rule below, after the chart review].
+- **Swing size** [CONFIRMED 2026-12-27, from the chart review: you chose 2.0 ATR over 1.5 and 2.5]: on real charts the 0.5 × ATR rule still marked every wiggle inside a consolidation (it removed under 1% of fractals). A swing must now **stand out on both sides**:
+  - *move in:* from the swing back to the lowest low (for a high) since the last higher high is ≥ **2 × ATR**;
+  - *move out:* price moves ≥ **2 × ATR** away before the level breaks;
+  - *ATR* here = the average ATR(14) of the last 100 candles, because ATR(14) itself shrinks inside a consolidation and would let the wiggles back in.
+  - Result: about 9 swings a day on M15 and 2.4 on H1 (was 23 and 5.8). Small tops and bottoms inside a range are no longer swings; the range edges become swings once price leaves the range.
+  - Raw fractals are still kept for equal highs / lows and range liquidity (1.9). Phase 4 tests 1.5 / 2.0 / 2.5 × ATR.
 - **Rollover candles** [PROPOSED 2026-12-27]: on M1–H1, candles opening 16:45–18:30 New York time are not used as swing points (their wicks are mostly spread). H4 and above are unaffected.
 
 **Protected high / low** [CONFIRMED: either, whichever is more recent]
@@ -198,9 +205,20 @@ Two signals count:
 - **Candidate → confirmed** states, and SMT / FVG swings as sources: see 7.1.
 
 ### 1.11 Displacement [CONFIRMED]
-[CHANGED 2026-12-28: no ATR] A **displacement candle** is a candle that leaves an FVG (2.4) in its own
-direction (bullish: an up candle with candle 3's low above candle 1's high). It is a tag the strategy can
-use; it is no longer required for a BOS (1.3).
+A break of structure (1.3) or lower-TF confirmation (1.7 A) only counts if the breaking move has displacement. ATR = ATR(14) on the same timeframe.
+
+**Single-candle displacement**
+- Body ≥ **1.0 × ATR** [CONFIRMED]
+- Body ≥ **60% of the candle's full range** (small wicks) [CONFIRMED]
+
+**Multi-candle displacement** (a run of 2–3 candles) [CONFIRMED]
+- 2 or 3 consecutive candles in the same direction, no opposite candle in between
+- Each candle's body ≥ 50% of its own range
+- Net move (open of the first to close of the last) ≥ **1.5 × ATR**
+
+**FVG** [CONFIRMED: preferred, not required]: if the displacement leaves an FVG, the setup gets a ★.
+
+All thresholds are settings; Phase 4 will test 0.8 / 1.0 / 1.5 × ATR.
 
 ### 1.12 Setup models [CONFIRMED]
 CRT is **one of three** setup models. Each is a setup in its own right:
@@ -272,8 +290,8 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 the open of**, within 3 candles (est.). It is the last down candle before that close, and no candle in
 between closes below its low. It counts as an OB when:
 - **at a sweep**: the OB candle (or its run of down candles, or the candles up to the confirming
-  close) was the first to trade below a **swing low** (his 3-candle swing point, no size rule;
-  his dotted line, PDF 32). The candles after it may go
+  close) traded below a recent, untaken **small swing low: a plain 2-candle fractal with no size rule**
+  (his dotted line, PDF 32; sweeps of the step-1 swings count too). The candles after it may go
   lower before the confirming close. Whether it also sits at an HTF "important level" is checked in
   step 9 (confluence); or
 - **continuation**: no sweep, but in the direction of the current structure (last BOS / CHoCH). Shown
@@ -372,9 +390,11 @@ space between them (at candle 2) is the FVG.
   removed once filled.
 
 **Engine filters** (ours, settings)
-- ~~Minimum size 0.1 × ATR; displacement-FVG tag~~ [REMOVED 2026-12-28, no ATR]: every gap counts, as he marks them.
-- **Timeframes:** D1 / H4 / H1 as key levels, boosters and targets; M15 / M5 / M3 / M1 for entries
-  and confirmation.
+- **Minimum size:** 0.1 × ATR(14) of its timeframe. Smaller gaps are noise.
+- **Quality tag:** an FVG created by a displacement move (1.11) is tagged *displacement FVG*.
+- **Timeframes:** D1 / H4 / H1 as key levels, boosters and targets (displacement FVGs only, to keep
+  the higher-timeframe map clean); M15 / M5 / M3 / M1 for entries and confirmation (any FVG above
+  the minimum size).
 
 ### 2.5 Breaker blocks [CONFIRMED]
 **Definition:** a failed order block, after a liquidity sweep, broken with displacement and a BOS.
@@ -382,12 +402,12 @@ space between them (at candle 2) is the FVG.
 **Bullish breaker** (bearish is the mirror image):
 1. A **bearish OB** forms: the last up candle before a down move.
 2. That down move **sweeps a prior swing low** (takes sell-side liquidity).
-3. Price reverses and **closes above the swing high** (BOS, 1.3).
+3. Price reverses and a candle **closes above the High** [changed 2026-12-28, from his breaker pictures: the Low / High / lower low are small swings (2-candle fractals, no size rule), and no ATR displacement test].
 4. The old bearish OB is now a **bullish breaker**: support.
 
-All four steps are required. A close through an OB without the sweep or without the BOS is just a broken OB (2.3), not a breaker.
+All four steps are required. A plain body close through an OB, without the sweep or without displacement + BOS, is just a broken OB (2.3), not a breaker.
 
-**Zone** [changed again 2026-12-28, from your breaker pictures]: the **last up candle at or before the High** (bearish: the last down candle at or before the Low), **wick to wick**; the box starts at that candle and runs right. Its 50% level must hold (engine only, not drawn).
+**Zone** [changed again 2026-12-28, from his breaker pictures]: the **up candle just before the High candle** (bearish: the down candle just before the Low candle), **wick to wick**; the box starts at that candle and runs right. Its 50% level must hold (engine only, not drawn).
 **Use:** tradable on the **first retest only**, then removed. On that retest, a body close beyond the 50% level = failed.
 **Timeframes:** the same as order blocks (2.3).
 
