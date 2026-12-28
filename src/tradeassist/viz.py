@@ -110,16 +110,21 @@ const cv = document.createElement('canvas');
 cv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:3';
 host.appendChild(cv);
 function drawBoxes() {{
-  const w = host.clientWidth, h = host.clientHeight, dpr = window.devicePixelRatio || 1;
-  if (cv.width !== w * dpr || cv.height !== h * dpr) {{
-    cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  // Sit exactly on the chart's main drawing area (its first canvas), whatever its offset.
+  const pane = host.querySelector('canvas');
+  if (!pane || pane === cv) return;
+  const hr = host.getBoundingClientRect(), pr = pane.getBoundingClientRect();
+  const left = pr.left - hr.left - host.clientLeft, top = pr.top - hr.top - host.clientTop;
+  const w = pr.width, h = pr.height, dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {{
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   }}
+  cv.style.left = left + 'px'; cv.style.top = top + 'px'; cv.style.width = w + 'px'; cv.style.height = h + 'px';
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
-  const plotW = w - chart.priceScale('right').width();
   const ts = chart.timeScale();
-  g.save(); g.beginPath(); g.rect(0, 0, plotW, h - ts.height()); g.clip();
+  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip();
   layers.filter(l => l.on).forEach(l => l.boxes.forEach(b => {{
     const half = ts.options().barSpacing * 0.45;          // logicalToCoordinate only takes whole candles
     const xa = ts.logicalToCoordinate(b.a), xb = ts.logicalToCoordinate(b.b);
