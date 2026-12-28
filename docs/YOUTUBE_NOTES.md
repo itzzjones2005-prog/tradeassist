@@ -666,6 +666,66 @@ The three steps: **daily bias from relevant swings → confirmation by the 7-hou
 
 ---
 
+## Video 10: "Understanding Fair Value Gaps (FVG): ICT Concepts"
+Source: TTrades, youtube.com/watch?v=ZVUDpCyvxfQ (10 min, 19 May 2023, 660k views). Read from
+the full English transcript. Sent on 28 Dec 2026, just before Phase 2 step 3 (which builds FVGs).
+
+### What he teaches
+- **Definition:** a 3-candle pattern where candle 1's wick and candle 3's wick don't overlap.
+  Bearish = **SIBI** (sell-side imbalance, buy-side inefficiency); bullish = **BISI**.
+- **Three reference points:** the start (near edge), the **consequent encroachment** (CE, the
+  50%), and the full fill.
+- **How a respected gap reacts:** price wicks into it and closes back out; or reaches the CE and
+  closes back out; or builds a small opposite FVG inside it. In each case he wants the closes to
+  stay on the right side of the CE.
+- **Invalidation:** a **close beyond the CE** (or through the gap) means price is not respecting
+  it, and a reversal from it usually fails.
+- **Premium/discount:** in one bullish example he prefers the return to also reach the discount
+  of the dealing range, not just the gap.
+- **Inversion:** when a gap fails (a close through it), it flips into support/resistance. It
+  **doesn't need to be immediate**: the retest can come after a consolidation, and the old gap
+  (often its CE) can be **used more than once**. Liquidity can be taken around it while it is
+  still respected.
+- **Volume imbalance vs gap:** a *volume imbalance* is a space between one candle's close and the
+  next one's open, with the wicks overlapping (price did trade there). A *gap* is a complete
+  absence of trading between two candles (the wicks don't overlap either). Price often reacts
+  when it returns to a volume imbalance.
+
+### Compared with your spec (2.4)
+| His idea | Your spec | Verdict |
+|---|---|---|
+| 3-candle wick definition | Same | Same |
+| Start / CE / fill | Lifecycle states Open / Tapped / CE / Filled | Same |
+| Close beyond the CE = not respected | Entry use: a body close beyond 50% = failed. Key level/booster use: still counts until filled | **Tighten for key levels: proposal Y18** |
+| Inversion = close through it | IFVG = body close beyond the far edge | Same |
+| IFVG retest can be later and repeated | IFVG tradable on the **first retest** only | **Proposal Y19** |
+| Return into discount as well | Premium/discount, OTE (7.4) | Same |
+| Volume imbalances and gaps | Not in the spec | **Proposal Y20** |
+
+### Proposal Y18: a body close past the CE ends a gap's use as a key level
+- Today an FVG counts as a key level / booster while open, tapped or at CE, until filled or
+  inverted (2.4). New: once a candle **body closes beyond the CE** (against the gap), the FVG is
+  marked *not respected*. It stops counting as a key level and booster, and as an entry. It still
+  counts as a liquidity target until filled, and it can still invert into an IFVG.
+- A wick past the CE is fine, as now.
+
+### Proposal Y19: IFVG retests: any retest until invalidated
+- An IFVG stays tradable on **every** retest until a body closes back through it (or beyond its
+  CE, as in Y18), not just the first. It doesn't need to form right after the gap failed.
+- The **first retest gets a ★**. Phase 4 compares "first retest only" with "any retest".
+
+### Proposal Y20: volume imbalances and gaps as PD arrays
+- **Volume imbalance (VI):** between two consecutive candles, the bodies don't overlap (candle 2
+  opens beyond candle 1's close) while the wicks do. The zone is close-to-open.
+- **Gap:** the wicks don't overlap either (no trading between them). Common on index session
+  opens and Monday opens.
+- **Use:** both join the PD array list. They act as a ★ key level (1.7 F), a target (1.9) while
+  untaken, and an entry location inside the OTE zone (7.4), with the same CE rule as FVGs
+  (Y18). Minimum size 0.1 × ATR, as for FVGs.
+- Built in Phase 2 step 3 with the FVGs. Phase 4 measures whether they add anything.
+
+---
+
 ## PDF findings (the free PDFs from his blog, read 27 Dec 2026)
 The nine PDFs are mostly diagrams, so they settle *where things are anchored* more than they
 add new ideas. Stored in the git-ignored `data/ttrades_pdfs/` (never pushed). Summaries below
@@ -779,6 +839,11 @@ C3 is smaller than C2); no C4 entry past that 50%.
 | Y15 | Tradable day types (small-wick reversal / continuation / not tradable) | New label + filter | 1.2 |
 | Y16 | **7-hour daily profile** (18 / 01 / 08 reversal) for New York setups | New ★ / filter | 1.2 / 5.1 |
 | Y17 | New timeframe pairs (7h→M15, M30→M3) + trade the stronger asset | Rule change | 1.7 A / B |
+| Y18 | FVG: a body close past the CE ends its use as key level / booster / entry (video 10) | Rule change | 2.4 |
+| Y19 | IFVG: tradable on any retest until invalidated; first retest ★ (video 10) | Rule change + Phase 4 test | 2.4 |
+| Y20 | Volume imbalances and gaps as PD arrays (video 10) | New PD array | 2.4 / 1.7 F |
+
+Y1–Y17 were signed off on 27 Dec 2026 and are spec Section 7. Y18–Y20 are awaiting sign-off.
 
 Everything marked "Phase 4" is tested, not assumed. The detectors are built in Phase 2 steps
 4 (structure, Y4), 7 (liquidity, Y14), 8 (sessions, OTE, profiles: Y8, Y10, Y11, Y16) and 9
