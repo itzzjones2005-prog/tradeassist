@@ -48,7 +48,7 @@ The scanner already built is a **prototype only**. We will rebuild it properly, 
 2. Swing points: 2-candle fractals, swing size 2.0 × the 100-candle average ATR, the moment each swing becomes known; plus the chart-review tool [1.10]. **Done.**
 3. Displacement (single and multi-candle) and FVG / IFVG / volume imbalance / opening gap with their lifecycle; review chart `--show fvg` [1.11, 2.4]. **Done** (charts approved 28 Dec 2026).
 4. Structure: liquidity sweeps, BOS / CHoCH (body close with displacement), major swings, CISD, protected highs / lows confirmed by CISD; review chart `--show structure` [1.3, 1.7, 1.10, 7.1]. The CISD-inside-the-HTF-candle timing (8.4) moves to step 9, where the HTF candles are read. **Done** (charts approved 28 Dec 2026).
-5. Order blocks, breaker, mitigation and propulsion blocks, unicorn [2.3, 2.5, 8.2].
+5. Order blocks, breaker, mitigation and propulsion blocks, unicorn; review chart `--show blocks` [2.3, 2.5, 8.2]. **Built, awaiting your chart review.**
 6. Support & resistance zones and supply & demand zones [2.1, 2.2].
 7. Liquidity levels: previous day / week / month highs and lows, session highs and lows, equal highs / lows, psychological levels, untaken tracking; D1 relevant / failure swings and day types, ADR, weekly profiles [1.9, 1.7 F, 7.8, 7.9, 8.5, 8.6, 8.7].
 8. Sessions and per-market killzones in New York time, premium / discount and OTE, 7-hour candles and daily profile, midnight open; M3 / M30 / 7h candles built from M1 time-level opens, dealing range, yesterday's 50% bias line [5.1, 7.4, 7.10, 7.11, 7.12, 8.3, 8.5].

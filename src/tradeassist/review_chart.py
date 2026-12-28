@@ -3,6 +3,7 @@
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07            (swing points)
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show fvg  (FVGs, step 3)
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show structure  (step 4)
+    python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show blocks  (step 5)
 
 Writes data/charts/<SYMBOL>_<TF>_<from>_<to>.html. Primitives are computed on a
 long run of history before the window (so ATR and swings are warmed up), then
@@ -21,6 +22,7 @@ from .data.timeframes import Timeframe
 from .primitives.displacement import displacement
 from .primitives.fvg import zones
 from .primitives.structure import market_structure
+from .primitives.blocks import blocks
 from .primitives.swings import SwingSettings, swings
 from .viz import Box, Layer, Marker, chart_html, save
 
@@ -204,13 +206,59 @@ STRUCTURE_NOTES = ("<b>M arrows</b> = major swings: sized swings (2 × ATR) that
                    "until a body closes beyond it. Every event appears on the candle where it became known.")
 
 
+BLOCK_STYLE = {  # type: (label, bull colour, bear colour, on by default)
+    "ob": ("Order blocks", "#1e88e5", "#e53935", True),
+    "breaker": ("Breakers (★ = unicorn)", "#00897b", "#8e24aa", True),
+    "mitigation": ("Mitigation blocks", "#7cb342", "#fb8c00", False),
+    "propulsion": ("Propulsion blocks", "#3949ab", "#d81b60", False),
+}
+
+
+def block_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer]:
+    bl = blocks(df)
+    last = df.index[-1]
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    lo, hi = df.loc[a:b].low.min(), df.loc[a:b].high.max()
+    pad = 3 * (df.loc[a:b].high - df.loc[a:b].low).mean()
+    bl = bl[(bl.known_at >= a) & (bl.known_at < b) & (bl.top >= lo - pad) & (bl.bottom <= hi + pad)]
+    layers = []
+    for typ, (label, cu, cd, on) in BLOCK_STYLE.items():
+        part = bl[bl.type == typ]
+        boxes, marks, rows = [], [], []
+        for _, r in part.iterrows():
+            col = cu if r.kind == "bull" else cd
+            ends = [e for e in (r.touched_at, r.broken_at) if pd.notna(e)]
+            end = min(ends) if ends else last
+            start = r.known_at if typ in ("breaker", "mitigation") else r.candle_time
+            boxes.append(Box(start, max(end, start), r.top, r.bottom, col, mid=r.mid))
+            txt = ("★" if r.unicorn else "") + {"ob": "OB", "breaker": "BRK", "mitigation": "MIT", "propulsion": "PB"}[typ]
+            marks.append(Marker(r.candle_time, "belowBar" if r.kind == "bull" else "aboveBar", col,
+                                "arrowUp" if r.kind == "bull" else "arrowDown", txt))
+            rows.append({"block candle (UTC)": fmt(r.candle_time), "side": r.kind, "top": round(r.top, 5), "bottom": round(r.bottom, 5),
+                         "50%": round(r.mid, 5), "entry (open)": round(r.entry, 5), "known (UTC)": fmt(r.known_at),
+                         "first touch": fmt(r.touched_at), "failed (close past 50%)": fmt(r.failed_at),
+                         "broken": fmt(r.broken_at), "unicorn": "★" if r.unicorn else ""})
+        layers.append(Layer(label, marks, rows, on, boxes))
+    return layers
+
+
+BLOCK_NOTES = ("<b>Order block (OB)</b>: the last opposite candle before a strong move that broke structure "
+               "(blue = bullish, red = bearish). Box = the candle wick to wick, dotted line = its 50%. "
+               "<b>Breaker (BRK)</b>: the old opposite order block at a swing that was swept and then broken "
+               "through; <b>★</b> = unicorn (the breaker overlaps an FVG from the same move). "
+               "<b>Mitigation (MIT)</b>: like a breaker but the swing before it made a higher low / lower high "
+               "(no sweep). <b>Propulsion (PB)</b>: the candle that tapped an OB on its first touch and pushed away; "
+               "50% line = half its body. Breaker and mitigation boxes start where they became known (the arrow marks the candle). Boxes end at the first touch (only that touch is tradable) or when broken. "
+               "The table shows when each block failed (body close past its 50%) or broke.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("symbol")
     ap.add_argument("timeframe")
     ap.add_argument("start", help="first day shown, e.g. 2026-11-02")
     ap.add_argument("end", help="day after the last day shown, e.g. 2026-11-07")
-    ap.add_argument("--show", choices=["swings", "fvg", "structure"], default="swings", help="what to mark up")
+    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks"], default="swings", help="what to mark up")
     args = ap.parse_args(argv)
     tf = Timeframe.parse(args.timeframe)
     s = load_settings()
@@ -224,6 +272,8 @@ def main(argv=None) -> int:
     view = df[(df.index >= a) & (df.index < b)]
     if args.show == "fvg":
         layers, notes, what = fvg_layers(df[df.index < b], a, b), FVG_NOTES, "fair value gaps"
+    elif args.show == "blocks":
+        layers, notes, what = block_layers(df[df.index < b], a, b), BLOCK_NOTES, "order blocks"
     elif args.show == "structure":
         layers, notes, what = structure_layers(df[df.index < b], a, b), STRUCTURE_NOTES, "market structure"
     else:
