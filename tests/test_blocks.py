@@ -53,7 +53,7 @@ def test_bearish_breaker_is_the_last_down_candle_before_the_low():
     assert len(br) == 1
     r = br.iloc[0]
     assert r.kind == "bear" and r.why == "swept the high" and r.known_at == df.index[18]
-    assert r.candle_time == df.index[7] and r.candles == 1 and (r.top, r.bottom) == (103.5, 101)   # his grey box
+    assert r.candle_time == df.index[7] and r.candles == 1 and (r.top, r.bottom) == (103.5, 101)   # the breaker box
 
 
 def test_properties_and_state_on_random_walk():
@@ -80,12 +80,12 @@ def test_no_lookahead_cut_series():
         pd.testing.assert_frame_equal(a, f)
 
 
-# His bullish OB picture (PDF 32, right): a drop, a small swing low (2-candle fractal, far under
+# The bullish OB reference picture: a drop, a small swing low (2-candle fractal, far under
 # 2 x ATR), a down candle that sweeps it, a candle that goes lower still, then a close above the
 # down candle's open.
 PICTURE = [
     (110, 111, 109.5, 110.8), (110.8, 111, 109, 109.2), (109.2, 109.4, 104, 104.3),
-    (104.3, 105.2, 103.6, 105),      # 3: the small swing low 103.6 (his dotted line)
+    (104.3, 105.2, 103.6, 105),      # 3: the small swing low 103.6 (the swept level)
     (105, 106, 104.6, 105.8), (105.8, 106.8, 105.5, 106.4),
     (106.4, 106.6, 102.9, 103.3),    # 6: down candle sweeps 103.6 -> the OB
     (103.3, 105.6, 102.6, 105.4),    # 7: lower low, closes below the OB's open
@@ -105,7 +105,7 @@ def test_order_block_like_his_picture_sweeps_a_small_swing():
     assert r.touched_at == df.index[10] and pd.isna(r.failed_at)
 
 
-# His bullish breaker picture: Low, High (a down candle), lower low that sweeps the Low, then a big
+# The bullish breaker reference picture: Low, High (a down candle), lower low that sweeps the Low, then a big
 # candle closing above the High. The box is the up candle just before the High candle.
 BREAKER = [
     (100, 101, 99.5, 100.8), (100.8, 101.2, 100, 100.2),

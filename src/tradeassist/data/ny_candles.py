@@ -1,6 +1,6 @@
 """New York-aligned H4 / D1 / W1 candles (spec 8.1), built from H1.
 
-TTrades reads the day from the 18:00 New York open, H4 candles at 18, 22, 02, 06, 10 and 14 New York,
+The fractal model can read the day from the 18:00 New York open, H4 candles at 18, 22, 02, 06, 10 and 14 New York,
 and the week from Sunday 18:00. Deriv's own candles open on GMT, one to two hours away, so the
 CRT / fractal model uses these instead. Deriv's candles stay stored for comparison.
 

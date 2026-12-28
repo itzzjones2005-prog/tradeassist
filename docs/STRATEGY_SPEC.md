@@ -4,7 +4,7 @@ Status markers: **[CONFIRMED]** = agreed · **[OPEN]** = needs your answer · **
 
 > **ATR scope** [CONFIRMED 2026-12-28, your instruction]: swing points (1.10), structure (1.3), displacement
 > (1.11) and FVGs (2.4) stay **as approved**. Everything from the order-block family on uses **no ATR**:
-> zones are marked exactly as TTrades draws them. ATR stays in the risk part only: the stop buffer
+> zones are marked by clear candle rules (no size measure). ATR stays in the risk part only: the stop buffer
 > (4.1, 6.6), stop-width caps (6.5) and stop / target sizing. The 50% levels of blocks (mean threshold)
 > are used by the engine but **not drawn**.
 > Later rules that still mention ATR outside risk are **marked for a non-ATR replacement**, decided when
@@ -247,13 +247,15 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 
 **What counts as a touch**
 - A candle's wick enters the zone, but the candle closes back outside it on the reaction side.
-- Price then moves away by at least 1 × ATR(14) before returning (a real reaction, not drifting along the level).
+- [CHANGED 2026-12-28, no ATR] The touch candle becomes a **small swing** (2-candle fractal: the 2 candles on each side don't go past it), so price clearly turned there. Replaces "moves away 1 × ATR".
 - Touches at least 5 candles apart, so one messy cluster isn't counted as several touches.
 
 **Zone boundaries**
 - Outer edge: the most extreme wick among the touches.
 - Inner edge: the nearest candle body (open or close) among the touches.
-- Width cap: at most 0.5 × ATR(14); if wider, the inner edge moves in to that limit.
+- [CHANGED 2026-12-28, no ATR] No fixed width cap. A touch whose wick goes further past the outer edge than the zone is tall is a **sweep** of the zone: it counts as a touch but does not move the edge.
+- The first touch starts a candidate; it must become valid within 500 candles (setting).
+- H4 / H1 merging is done in step 9, where both timeframes are used.
 
 **Invalidation and flip** [CONFIRMED]
 - A **body close through** the zone breaks it.
@@ -264,9 +266,10 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 - D1 / H4 / H1 zones are setup zones. M15 zones are used to **refine** the entry inside a higher-TF zone, not as setups on their own.
 
 **Two ways a zone forms** [CONFIRMED: both count]
-1. **Base + departure:** a base of 1–6 candles followed by a displacement move away from it (1.11).
-   - Base candle: body ≤ 50% of its own range; the whole base spans ≤ 1 × ATR(14).
-2. **Last opposite candle before the move:** the last down candle before a displacement rally (demand), or the last up candle before a displacement drop (supply).
+1. **Base + departure:** a base of 1–6 candles followed by a departure [CHANGED 2026-12-28, no ATR]: up to 3 candles in the move's direction right after the base, one of which leaves an **FVG** (2.4) and closes beyond the base's far wick.
+   - Base candle: body ≤ 50% of its own range. No size limit on the whole base.
+   - RBR / DBR (and DBD / RBD) is read from the 3 candles before the base.
+2. **Last opposite candle before the move:** the last down candle (body over 50% of its range) before such a departure (demand), or the last up candle before a drop (supply).
    - Note: this overlaps with order blocks. 2.3 will decide whether they are one concept or two.
 
 **Patterns** [CONFIRMED: all four]
@@ -285,20 +288,20 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 - A test = price trades into the proximal edge after having left the zone.
 - Broken = a body close beyond the distal edge.
 
-### 2.3 Order blocks [CONFIRMED; CHANGED 2026-12-28 to match the TTrades drawings, PDFs 32 and 35]
+### 2.3 Order blocks [CONFIRMED; CHANGED 2026-12-28 after the chart review]
 **Definition** (bullish; bearish is the mirror image): a **down candle that a later candle closes above
 the open of**, within 3 candles (est.). It is the last down candle before that close, and no candle in
 between closes below its low. It counts as an OB when:
 - **at a sweep**: the OB candle (or its run of down candles, or the candles up to the confirming
   close) traded below a recent, untaken **small swing low: a plain 2-candle fractal with no size rule**
-  (his dotted line, PDF 32; sweeps of the step-1 swings count too). The candles after it may go
+  (sweeps of the step-1 swings count too). The candles after it may go
   lower before the confirming close. Whether it also sits at an HTF "important level" is checked in
   step 9 (confluence); or
 - **continuation**: no sweep, but in the direction of the current structure (last BOS / CHoCH). Shown
   separately; Phase 4 tests whether they earn a place.
 (Replaces the earlier "last opposite candle before a displacement move that breaks structure".)
 
-**Lines** [as he draws them]: **entry line = the OB candle's open**; **mean threshold = 50% of its body**
+**Lines**: **entry line = the OB candle's open**; **mean threshold = 50% of its body**
 (open to close); far end = its low (the OB stop).
 
 **Use and invalidation**
@@ -308,10 +311,8 @@ between closes below its low. It counts as an OB when:
   in 2.5 are met.
 - S&D "last opposite candle" zones (2.2) are kept as S&D zones; they are not also tagged OB.
 
-### 2.4 Fair value gaps (FVG): TTrades model [CONFIRMED 2026-12-28, replaces the earlier 2.4]
-Source: TTrades video "Understanding Fair Value Gaps", its PDF, and his two inversion PDFs (notes:
-video 10). The engine
-filters at the end (size, timeframes) are ours; everything else is his model.
+### 2.4 Fair value gaps (FVG) [CONFIRMED 2026-12-28, replaces the earlier 2.4]
+Research notes: `docs/YOUTUBE_NOTES.md`, video 10. Engine filters (size, timeframes) are at the end.
 
 **Definition:** a 3-candle pattern where candle 1's wick and candle 3's wick don't overlap. The
 space between them (at candle 2) is the FVG.
@@ -329,7 +330,7 @@ space between them (at candle 2) is the FVG.
   case the **closes stay on the right side of the CE**. A wick past the CE is fine.
 - **Not respected:** a candle **body closes beyond the CE** (against the gap). From then on it no
   longer counts as a key level, booster or entry. It stays a liquidity target until filled.
-- **Confirmed 2026-12-28:** a touched gap stays usable (TTrades' rule); it is **not** used up on its
+- **Confirmed 2026-12-28:** a touched gap stays usable; it is **not** used up on its
   first touch. Review charts still end each box at the first touch, for readability only.
 
 **Lifecycle**
@@ -353,7 +354,7 @@ space between them (at candle 2) is the FVG.
   old SIBI on its way up, that SIBI becomes support (and an old BISI resistance on the way down).
 - **The CE warning:** a body close past an FVG's CE (not respected) is often the first sign; the
   inversion itself only happens on the close beyond the far edge.
-- **Trading an IFVG (the fractal-model filter, from his "How to trade IFVG" PDF):** an IFVG is only
+- **Trading an IFVG (fractal-model filter):** an IFVG is only
   traded **in the direction of the higher-timeframe candle**, i.e. after the HTF candle has swept
   an HTF key level (its C2 wick) and the IFVG points away from that level. An IFVG that points
   **into** an HTF key level price has not yet reacted to is a "failed setup" and is not taken.
@@ -370,7 +371,7 @@ space between them (at candle 2) is the FVG.
 | Entry | Limit at | Note |
 |---|---|---|
 | **IOFED** | the start (near edge): first touch | most fills, widest stop |
-| **CE** | the 50% level | his usual reference |
+| **CE** | the 50% level | the usual reference |
 | **Fill** | the far edge | fewest fills, best RR |
 - Inside an OTE setup (7.4) the default is the **first of these three levels that lies in the
   0.62–0.79 zone**. Outside OTE, the default is the CE. **[PHASE 4 TEST]:** all three compared.
@@ -402,12 +403,12 @@ space between them (at candle 2) is the FVG.
 **Bullish breaker** (bearish is the mirror image):
 1. A **bearish OB** forms: the last up candle before a down move.
 2. That down move **sweeps a prior swing low** (takes sell-side liquidity).
-3. Price reverses and a candle **closes above the High** [changed 2026-12-28, from his breaker pictures: the Low / High / lower low are small swings (2-candle fractals, no size rule), and no ATR displacement test].
+3. Price reverses and a candle **closes above the High** [changed 2026-12-28 after the chart review: the Low / High / lower low are small swings (2-candle fractals, no size rule), and no ATR displacement test].
 4. The old bearish OB is now a **bullish breaker**: support.
 
 All four steps are required. A plain body close through an OB, without the sweep or without displacement + BOS, is just a broken OB (2.3), not a breaker.
 
-**Zone** [changed again 2026-12-28, from his breaker pictures]: the **up candle just before the High candle** (bearish: the down candle just before the Low candle), **wick to wick**; the box starts at that candle and runs right. Its 50% level must hold (engine only, not drawn).
+**Zone** [changed again 2026-12-28 after the chart review]: the **up candle just before the High candle** (bearish: the down candle just before the Low candle), **wick to wick**; the box starts at that candle and runs right. Its 50% level must hold (engine only, not drawn).
 **Use:** tradable on the **first retest only**, then removed. On that retest, a body close beyond the 50% level = failed.
 **Timeframes:** the same as order blocks (2.3).
 
@@ -588,8 +589,8 @@ Forex Factory's free weekly calendar file has event, time, impact, forecast and 
 
 ---
 
-## 7. TTrades Fractal Model additions (Y1–Y17) — SIGNED OFF 2026-12-27
-Source: 9 free TTrades videos and their PDFs, summarised in `docs/YOUTUBE_NOTES.md`. These rules
+## 7. Fractal model additions (Y1–Y17) — SIGNED OFF 2026-12-27
+Research notes: `docs/YOUTUBE_NOTES.md`. These rules
 add to Sections 1–5; where one **replaces** an earlier rule, the earlier section says so. Every
 threshold is a setting. Items marked **[PHASE 4 TEST]** are measured, not assumed.
 
@@ -738,8 +739,8 @@ breakeven/TP1 scheme in 4.3.
 | 9 CRT & confluence | 7.2, 7.3, 7.6, 7.7, 7.12 (stronger asset) |
 | Phase 4 | 7.2 key-level test, 7.4 entry variants, 7.5, 7.6 target tests, 7.10 requirement test, 7.11 gold, 7.13 |
 
-## 8. TTrades blog PDFs, round 2 (Y21–Y38) — SIGNED OFF 2026-12-28
-Source: 38 free TTrades blog PDFs (notes: "Blog PDF sweep, round 2"). Where a rule here conflicts
+## 8. Additions, round 2 (Y21–Y38) — SIGNED OFF 2026-12-28
+Research notes: `docs/YOUTUBE_NOTES.md`, "round 2". Where a rule here conflicts
 with an earlier section, **Section 8 wins**. Numbers marked (est.) are our estimates, checked on the
 review charts and in Phase 4.
 
@@ -749,8 +750,7 @@ review charts and in Phase 4.
   weekly profiles) is a candle you can find on MT5. Chosen so signals never disagree with your screen.
 - **Clock-time rules stay in New York time** as signed off: sessions, killzones (7.11), time-level
   opens (8.3), midnight open and the 7-hour profile (7.10). These are times of day, not MT5 candles.
-- **New York-aligned candles** (D1 18:00 NY, H4 18/22/02/06/10/14 NY, W1 Sunday 18:00; TTrades'
-  own) are built and stored (`data/ny_candles.py`) but used **only as a Phase 4 comparison**: the model
+- **New York-aligned candles** (D1 18:00 NY, H4 18/22/02/06/10/14 NY, W1 Sunday 18:00) are built and stored (`data/ny_candles.py`) but used **only as a Phase 4 comparison**: the model
   is backtested on both, and you are shown the result. Nothing changes unless you decide so then.
 
 ### 8.2 Order-block family (Y22) [CONFIRMED]

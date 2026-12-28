@@ -1,4 +1,4 @@
-"""Order-block family, as TTrades draws them (PDFs 32-35; spec 2.3, 2.5, 8.2 as changed 2026-12-28).
+"""Order-block family (spec 2.3, 2.5, 8.2 as changed 2026-12-28).
 
 Bullish shown; bearish is the mirror image.
 
@@ -7,15 +7,15 @@ Bullish shown; bearish is the mirror image.
   not close below its low. `why`:
     - 'sweep': the OB candle (or its run of down candles, or the candles up to the confirming
       close) traded below a recent, not yet taken SMALL swing low: a plain 2-candle fractal, no
-      size rule (his dotted line, PDF 32). Sweeps of the 2 x ATR swings count too.
+      size rule. Sweeps of the 2 x ATR swings count too.
     - 'continuation': no sweep, but in the direction of the current structure (last BOS/CHoCH).
   Type 'propulsion': the OB candle traded into an earlier, still untouched OB of the same
   direction (an OB forming off an OB); `parent_time` = that OB's candle.
   Anything else is ignored.
   Lines: entry = the candle's OPEN; mean threshold (`mid`) = 50% of its BODY; far end = its LOW.
-* Breaker (2.5, his breaker pictures): built on the same small swings (2-candle fractals, no size
+* Breaker (2.5, the reference pictures): built on the same small swings (2-candle fractals, no size
   rule). Low -> High -> a lower low that sweeps the Low -> the first candle that CLOSES above the
-  High. Zone = the last up candle at or before the High candle, wick to wick (his grey box, drawn
+  High. Zone = the last up candle at or before the High candle, wick to wick (the box, drawn
   from that candle to the right). `mid` = 50% of the zone (engine only); entry = its top.
 * Mitigation block (8.2, PDF 34): the same, but the low after the High is HIGHER than the Low (no
   sweep, a failure swing). Zone = the run of up candles that made the High (up to `zone_run_max`).
@@ -50,7 +50,7 @@ BLOCK_COLUMNS = ["type", "kind", "why", "top", "bottom", "mid", "entry", "candle
 class BlockSettings:
     structure: StructureSettings = StructureSettings()
     confirm_within: int = 3        # candles after the OB candle in which a close beyond its open must come (est.)
-    fractal_left: int = 2          # the small swings an OB sweeps (his dotted line)
+    fractal_left: int = 2          # the small swings an OB sweeps
     fractal_right: int = 2
     zone_run_max: int = 4          # most candles in a mitigation zone (a breaker is one candle)
     max_age: int = 2000            # candles a block is followed for

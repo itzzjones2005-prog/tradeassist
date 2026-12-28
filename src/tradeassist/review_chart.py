@@ -4,6 +4,7 @@
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show fvg  (FVGs, step 3)
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show structure  (step 4)
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show blocks  (step 5)
+    python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show zones   (step 6)
 
 Writes data/charts/<SYMBOL>_<TF>_<from>_<to>.html. Primitives are computed on a
 long run of history before the window (so ATR and swings are warmed up), then
@@ -23,6 +24,8 @@ from .primitives.displacement import displacement
 from .primitives.fvg import zones
 from .primitives.structure import market_structure
 from .primitives.blocks import blocks
+from .primitives.sd import sd_zones
+from .primitives.sr import sr_zones
 from .primitives.swings import SwingSettings, swings
 from .viz import Box, Layer, Marker, chart_html, save
 
@@ -131,7 +134,7 @@ def fvg_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer
 
 FVG_NOTES = ("<b>Green boxes</b> = bullish FVG (BISI), <b>red</b> = bearish FVG (SIBI); the thin middle line is the CE (50%). "
              "Each box runs until the first candle that touches it (mitigation); untouched gaps run to the right edge. "
-             "In the engine a touched gap stays usable until a candle <i>body</i> closes past its CE (TTrades' rule); the table "
+             "In the engine a touched gap stays usable until a candle <i>body</i> closes past its CE; the table "
              "shows those later events. "
              "<b>Dashed boxes</b> are inversions: a failed BISI turns into resistance (orange), a failed SIBI into support (blue). "
              "Each runs until its first retest, marked <b>R1*</b> (gets a star); later retests R2, R3 are still marked. "
@@ -230,9 +233,9 @@ def block_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Lay
             col = cu if r.kind == "bull" else cd
             ends = [e for e in (r.touched_at, r.broken_at) if pd.notna(e)]
             end = min(ends) if ends else last
-            if r.type in ("ob", "propulsion"):      # his drawing: a line at the candle's open
+            if r.type in ("ob", "propulsion"):      # a line at the candle's open
                 boxes.append(Box(r.candle_time, end, r.entry, r.entry, col))
-            else:                                   # breaker / mitigation: his box, wick to wick, from its candle
+            else:                                   # breaker / mitigation: the box, wick to wick, from its candle
                 boxes.append(Box(r.candle_time, end, r.top, r.bottom, col))
             marks.append(Marker(r.candle_time, "belowBar" if r.kind == "bull" else "aboveBar", col,
                                 "arrowUp" if r.kind == "bull" else "arrowDown", ("★" if r.unicorn else "") + tag))
@@ -246,15 +249,75 @@ def block_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Lay
     return layers
 
 
-BLOCK_NOTES = ("Drawn as in the TTrades PDFs. <b>Order block (OB)</b>: an opposite candle that a later candle closed past "
+BLOCK_NOTES = ("<b>Order block (OB)</b>: an opposite candle that a later candle closed past "
                "the open of (bullish = a down candle, then a close above its open), here at a sweep of a small swing. "
                "<b>The line</b> = the candle's open (entry line). <b>Propulsion (PB)</b>: a new OB that forms when price "
-               "trades into an earlier OB. <b>Breaker (BRK)</b>, as in his pictures: Low, High, a lower low that sweeps "
+               "trades into an earlier OB. <b>Breaker (BRK)</b>: Low, High, a lower low that sweeps "
                "the Low, then a candle closes above the High; the box is the up candle just before the High candle, "
                "wick to wick (bearish: mirror). <b>★</b> = unicorn (breaker overlaps an FVG from the same move). "
                "<b>Mitigation (MIT)</b>: the same but the second low is higher (no sweep). Tick <i>Continuation order "
                "blocks</i> for OBs with the trend but without a sweep. Lines and boxes end at the first touch (only "
                "that touch is tradable) or when broken. The engine also keeps each block's 50% level (not drawn).")
+
+def zone_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer]:
+    last = df.index[-1]
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    win = df.loc[a:b]
+    pad = 3 * (win.high - win.low).mean()
+    lo, hi = win.low.min() - pad, win.high.max() + pad
+    near = lambda z: (z.top >= lo) & (z.bottom <= hi)
+
+    sr = sr_zones(df)
+    sr = sr[(sr.valid_at < b) & (sr.removed_at.isna() | (sr.removed_at > a)) & near(sr)]
+    sr_boxes, sr_marks, sr_rows = [], [], []
+    for _, r in sr.iterrows():
+        end = r.removed_at if pd.notna(r.removed_at) else last
+        col = "#c62828" if r.role == "resistance" else "#2e7d32"
+        if pd.notna(r.flipped_at):
+            sr_boxes.append(Box(r.first_time, r.flipped_at, r.top, r.bottom, col))
+            new = "#2e7d32" if r.role == "resistance" else "#c62828"
+            sr_boxes.append(Box(r.flipped_at, end, r.top, r.bottom, new, dashed=True))
+        else:
+            sr_boxes.append(Box(r.first_time, end, r.top, r.bottom, col))
+        for t in r.touches:
+            if a <= t < b:
+                sr_marks.append(Marker(t, "aboveBar" if (r.role == "resistance") != (pd.notna(r.flipped_at) and t > r.flipped_at)
+                                       else "belowBar", col, "circle", "T"))
+        sr_rows.append({"zone": r.role, "top": r.top, "bottom": r.bottom, "valid because": r.why,
+                        "first touch (UTC)": fmt(r.first_time), "valid from (UTC)": fmt(r.valid_at),
+                        "touches": len(r.touches), "flipped (UTC)": fmt(r.flipped_at), "removed (UTC)": fmt(r.removed_at)})
+
+    sd = sd_zones(df)
+    sd = sd[(sd.known_at < b) & near(sd)]
+    layers = [Layer("Support / resistance (dashed = flipped)", sr_marks, sr_rows, True, sr_boxes)]
+    for label, why, on in (("Supply & demand: base + departure", "base", True),
+                           ("Supply & demand: last opposite candle", "candle", False)):
+        part = sd[sd.why == why]
+        boxes, rows = [], []
+        for _, r in part.iterrows():
+            ends = [e for e in (r.test2_at, r.broken_at) if pd.notna(e)]
+            end = min(ends) if ends else last
+            if end <= a:
+                continue
+            col = "#1565c0" if r.kind == "demand" else "#ef6c00"
+            boxes.append(Box(r.first_time, end, r.top, r.bottom, col))
+            if r.known_at >= a:
+                rows.append({"zone": r.kind, "pattern": r.pattern, "proximal": r.proximal, "distal": r.distal,
+                             "base candles": r.candles, "first candle (UTC)": fmt(r.first_time), "known (UTC)": fmt(r.known_at),
+                             "1st test": fmt(r.test1_at), "2nd test": fmt(r.test2_at), "broken": fmt(r.broken_at)})
+        layers.append(Layer(label, [], rows, on, boxes))
+    return layers
+
+
+ZONE_NOTES = ("<b>Support / resistance</b> (red = resistance, green = support): a touch (T) is a candle that turns into a "
+              "small swing, whose wick reaches the zone and which closes back outside it; touches at least 5 candles "
+              "apart. Valid after 2 touches, or 1 touch at a major swing. The box runs from the highest wick to the "
+              "nearest body; a wick far past it is a sweep and does not widen it. A body close through it flips it (dashed, new colour); a close back "
+              "through removes it. <b>Supply & demand</b> (blue = demand, orange = supply): a base of 1-6 small-body "
+              "candles, then a departure that leaves an FVG; proximal edge = the nearest body in the base, distal = "
+              "the far wick. Tradable on the 1st and 2nd test; the box ends at the 2nd test or when a body closes "
+              "past the distal edge. Tick <i>last opposite candle</i> for single-candle zones. No ATR is used.")
+
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -262,7 +325,7 @@ def main(argv=None) -> int:
     ap.add_argument("timeframe")
     ap.add_argument("start", help="first day shown, e.g. 2026-11-02")
     ap.add_argument("end", help="day after the last day shown, e.g. 2026-11-07")
-    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks"], default="swings", help="what to mark up")
+    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones"], default="swings", help="what to mark up")
     args = ap.parse_args(argv)
     tf = Timeframe.parse(args.timeframe)
     s = load_settings()
@@ -278,6 +341,8 @@ def main(argv=None) -> int:
         layers, notes, what = fvg_layers(df[df.index < b], a, b), FVG_NOTES, "fair value gaps"
     elif args.show == "blocks":
         layers, notes, what = block_layers(df[df.index < b], a, b), BLOCK_NOTES, "order blocks"
+    elif args.show == "zones":
+        layers, notes, what = zone_layers(df[df.index < b], a, b), ZONE_NOTES, "support & resistance, supply & demand"
     elif args.show == "structure":
         layers, notes, what = structure_layers(df[df.index < b], a, b), STRUCTURE_NOTES, "market structure"
     else:

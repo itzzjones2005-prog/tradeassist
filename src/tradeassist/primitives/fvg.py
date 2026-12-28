@@ -1,4 +1,4 @@
-"""Fair value gaps, volume imbalances and opening gaps: TTrades' model (spec 2.4).
+"""Fair value gaps, volume imbalances and opening gaps (spec 2.4).
 
 Three zone types, all with the same reference points and lifecycle:
 * FVG: 3 candles; candle 1's wick and candle 3's wick don't overlap. BISI (bullish): candle 3's
