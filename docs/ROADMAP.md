@@ -43,7 +43,7 @@ The scanner already built is a **prototype only**. We will rebuild it properly, 
 **Exit gate:** unit tests for each primitive, and you agree with the marked-up charts on sample days.
 
 **Steps** (each builds only on the ones before it; spec section in brackets):
-0. New York-aligned D1 / H4 / W1 candles built from M1 (D1 18:00 NY, H4 18/22/02/06/10/14, W1 Sun 18:00), kept next to Deriv's own [8.1]. **Next.**
+0. New York-aligned D1 / H4 / W1 candles built from M1 (D1 18:00 NY, H4 18/22/02/06/10/14, W1 Sun 18:00), kept next to Deriv's own, rebuilt from H1 after every download (`data/ny_candles.py`) [8.1]. **Done.**
 1. Indicators: ATR(14), RSI(14), MFI(14), computed exactly as MT5 does [1.8, 1.11]. **Done.**
 2. Swing points: 2-candle fractals, swing size 2.0 × the 100-candle average ATR, the moment each swing becomes known; plus the chart-review tool [1.10]. **Done.**
 3. Displacement (single and multi-candle) and FVG / IFVG with their lifecycle [1.11, 2.4].

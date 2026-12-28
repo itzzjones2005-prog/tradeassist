@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from .config import ROOT, load_settings
 from .data.history import HistoryStore, download
 from .data.mt5_connector import MT5Connector, MT5Error
+from .data.ny_candles import build_ny
 from .data.resample import DERIVED, build_derived
 from .data.symbols import SymbolMap
 
@@ -49,6 +50,9 @@ def main(argv=None):
                     b = build_derived(store, sym, tf)
                     print(f"  {sym:<7} {tf.value:<3}  built from M1: {b.built:>3} months rebuilt, "
                           f"{b.skipped:>3} up to date, candles written {b.candles:>9,}")
+            if "H1" in a.timeframes:                     # New York H4 / D1 / W1 (spec 8.1) from H1
+                n = build_ny(store, sym)
+                print(f"  {sym:<7} NY   built from H1: " + ", ".join(f"{k} {v:,}" for k, v in n.items()))
     print(f"\nDone in {time.time() - t0:.0f}s." + (f" {len(failed)} failed: re-run to resume." if failed else " Everything up to date."))
     return rows
 
