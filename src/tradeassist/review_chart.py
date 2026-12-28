@@ -2,6 +2,7 @@
 
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07            (swing points)
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show fvg  (FVGs, step 3)
+    python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show structure  (step 4)
 
 Writes data/charts/<SYMBOL>_<TF>_<from>_<to>.html. Primitives are computed on a
 long run of history before the window (so ATR and swings are warmed up), then
@@ -19,6 +20,7 @@ from .data.history import HistoryStore
 from .data.timeframes import Timeframe
 from .primitives.displacement import displacement
 from .primitives.fvg import zones
+from .primitives.structure import market_structure
 from .primitives.swings import SwingSettings, swings
 from .viz import Box, Layer, Marker, chart_html, save
 
@@ -137,13 +139,78 @@ FVG_NOTES = ("<b>Green boxes</b> = bullish FVG (BISI), <b>red</b> = bearish FVG 
              "Only zones near this window's price range are drawn. The tables list when each event happened.")
 
 
+def structure_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer]:
+    st = market_structure(df)
+    last = df.index[-1]
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    inwin = lambda x: x[(x.index >= a) & (x.index < b)]
+
+    sw = inwin(st.swings)
+    major = sw[sw.major]
+    minor = sw[~sw.major]
+    mk = lambda rows, color, txt: [Marker(t, "aboveBar" if r.kind == "high" else "belowBar", color,
+                                          "arrowDown" if r.kind == "high" else "arrowUp", txt(r)) for t, r in rows.iterrows()]
+    major_rows = [{"swing (UTC)": fmt(t), "type": r.kind, "price": r.price, "why major": r.major_reason,
+                   "major from": fmt(r.major_at)} for t, r in major.iterrows()]
+
+    br = inwin(st.breaks)
+    br_boxes = [Box(r.swing_time, t, r.level, r.level, "#1565c0" if r.direction > 0 else "#c62828") for t, r in br.iterrows()]
+    br_marks = [Marker(t, "aboveBar" if r.direction > 0 else "belowBar", "#1565c0" if r.direction > 0 else "#c62828",
+                       "square", r.kind) for t, r in br.iterrows()]
+    br_rows = [{"break (UTC)": fmt(t), "type": r.kind, "direction": "up" if r.direction > 0 else "down",
+                "level": r.level, "swing broken (UTC)": fmt(r.swing_time), "levels broken": r.levels_broken,
+                "move came from (UTC)": fmt(r.origin_time)} for t, r in br.iterrows()]
+
+    sp = inwin(st.sweeps)
+    sp = sp[sp.kind == "wick"]
+    sp_marks = [Marker(t, "aboveBar" if r.side == "high" else "belowBar", "#ef6c00", "circle", "sweep")
+                for t, r in sp.iterrows()]
+    sp_boxes = [Box(r.swing_time, t, r.level, r.level, "#ef6c00", dashed=True) for t, r in sp.iterrows()]
+    sp_rows = [{"sweep (UTC)": fmt(t), "side": r.side, "level": r.level, "swing (UTC)": fmt(r.swing_time)}
+               for t, r in sp.iterrows()]
+
+    cd = inwin(st.cisd)
+    cd_boxes = [Box(r.run_start, t, r.level, r.level, "#00897b" if r.direction > 0 else "#8e24aa") for t, r in cd.iterrows()]
+    cd_marks = [Marker(t, "belowBar" if r.direction > 0 else "aboveBar", "#00897b" if r.direction > 0 else "#8e24aa",
+                       "arrowUp" if r.direction > 0 else "arrowDown", "CISD") for t, r in cd.iterrows()]
+
+    pr = st.protected
+    pr = pr[(pr.known_at < b) & (pr.invalidated_at.isna() | (pr.invalidated_at > a))]
+    pr_boxes, pr_rows = [], []
+    for t, r in pr.iterrows():
+        end = r.invalidated_at if pd.notna(r.invalidated_at) and r.invalidated_at < last else last
+        pr_boxes.append(Box(max(t, a), end, r.price, r.price, "#2e7d32" if r.kind == "low" else "#b71c1c", dashed=True))
+        if r.known_at >= a:
+            pr_rows.append({"protected": r.kind, "price": r.price, "swing (UTC)": fmt(t),
+                            "confirmed by CISD (UTC)": fmt(r.confirmed_at), "invalidated (UTC)": fmt(r.invalidated_at)})
+    return [
+        Layer("Major swings", mk(major, "#0d47a1", lambda r: "M"), major_rows, True),
+        Layer("Minor swings", mk(minor, "#90a4ae", lambda r: ""), [], False),
+        Layer("BOS / CHoCH", br_marks, br_rows, True, br_boxes),
+        Layer("Liquidity sweeps", sp_marks, sp_rows, True, sp_boxes),
+        Layer("CISD", cd_marks, [], False, cd_boxes),
+        Layer("Protected highs / lows", [], pr_rows, False, pr_boxes),
+    ]
+
+
+STRUCTURE_NOTES = ("<b>M arrows</b> = major swings: sized swings (2 × ATR) that also took liquidity or that the move "
+                   "came from when structure broke. Tick <i>Minor swings</i> for the rest. "
+                   "<b>BOS / CHoCH</b> (blue up, red down): a candle <i>body</i> closed beyond a swing as part of a "
+                   "displacement move; the line runs from the swing to the break. BOS = same direction as the last "
+                   "break, CHoCH = the first break the other way. <b>Orange 'sweep'</b>: a wick went beyond a swing and "
+                   "the candle closed back inside (liquidity taken, not a break). "
+                   "<b>CISD</b> (tick to show): a close beyond the open of the run of candles that made the last leg; "
+                   "the line is that open. <b>Protected highs / lows</b> (dashed): the extreme a CISD confirmed, kept "
+                   "until a body closes beyond it. Every event appears on the candle where it became known.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("symbol")
     ap.add_argument("timeframe")
     ap.add_argument("start", help="first day shown, e.g. 2026-11-02")
     ap.add_argument("end", help="day after the last day shown, e.g. 2026-11-07")
-    ap.add_argument("--show", choices=["swings", "fvg"], default="swings", help="what to mark up")
+    ap.add_argument("--show", choices=["swings", "fvg", "structure"], default="swings", help="what to mark up")
     args = ap.parse_args(argv)
     tf = Timeframe.parse(args.timeframe)
     s = load_settings()
@@ -157,6 +224,8 @@ def main(argv=None) -> int:
     view = df[(df.index >= a) & (df.index < b)]
     if args.show == "fvg":
         layers, notes, what = fvg_layers(df[df.index < b], a, b), FVG_NOTES, "fair value gaps"
+    elif args.show == "structure":
+        layers, notes, what = structure_layers(df[df.index < b], a, b), STRUCTURE_NOTES, "market structure"
     else:
         layers, what = swing_layers(df, a, b), "swing points"
         notes = ("<b>Proposed rule</b> (blue): a 2-candle fractal that stands out on both sides: the move <i>into</i> it "

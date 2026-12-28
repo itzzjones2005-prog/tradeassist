@@ -47,7 +47,7 @@ The scanner already built is a **prototype only**. We will rebuild it properly, 
 1. Indicators: ATR(14), RSI(14), MFI(14), computed exactly as MT5 does [1.8, 1.11]. **Done.**
 2. Swing points: 2-candle fractals, swing size 2.0 × the 100-candle average ATR, the moment each swing becomes known; plus the chart-review tool [1.10]. **Done.**
 3. Displacement (single and multi-candle) and FVG / IFVG / volume imbalance / opening gap with their lifecycle; review chart `--show fvg` [1.11, 2.4]. **Done** (charts approved 28 Dec 2026).
-4. Structure: liquidity sweeps, BOS / CHoCH (body close with displacement), major swings, CISD (with the inside-the-HTF-candle timing), protected highs / lows with candidate → confirmed states [1.3, 1.7, 1.10, 7.1, 8.4].
+4. Structure: liquidity sweeps, BOS / CHoCH (body close with displacement), major swings, CISD, protected highs / lows confirmed by CISD; review chart `--show structure` [1.3, 1.7, 1.10, 7.1]. The CISD-inside-the-HTF-candle timing (8.4) moves to step 9, where the HTF candles are read. **Built, awaiting your chart review.**
 5. Order blocks, breaker, mitigation and propulsion blocks, unicorn [2.3, 2.5, 8.2].
 6. Support & resistance zones and supply & demand zones [2.1, 2.2].
 7. Liquidity levels: previous day / week / month highs and lows, session highs and lows, equal highs / lows, psychological levels, untaken tracking; D1 relevant / failure swings and day types, ADR, weekly profiles [1.9, 1.7 F, 7.8, 7.9, 8.5, 8.6, 8.7].
