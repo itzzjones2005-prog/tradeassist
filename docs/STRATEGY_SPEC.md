@@ -1,4 +1,4 @@
-# Strategy Specification: Sections 1–7 SIGNED OFF 2026-12-27
+# Strategy Specification: Sections 1–7 SIGNED OFF 2026-12-27 · Section 8 SIGNED OFF 2026-12-28
 
 Status markers: **[CONFIRMED]** = agreed · **[OPEN]** = needs your answer · **[PROPOSED]** = my suggested precise rule, awaiting your OK
 
@@ -717,3 +717,79 @@ breakeven/TP1 scheme in 4.3.
 | 8 Sessions & zones | 7.4, 7.10, 7.11, 7.12 (7h / M3 / M30 candles) |
 | 9 CRT & confluence | 7.2, 7.3, 7.6, 7.7, 7.12 (stronger asset) |
 | Phase 4 | 7.2 key-level test, 7.4 entry variants, 7.5, 7.6 target tests, 7.10 requirement test, 7.11 gold, 7.13 |
+
+## 8. TTrades blog PDFs, round 2 (Y21–Y38) — SIGNED OFF 2026-12-28
+Source: 38 free TTrades blog PDFs (notes: "Blog PDF sweep, round 2"). Where a rule here conflicts
+with an earlier section, **Section 8 wins**. Numbers marked (est.) are our estimates, checked on the
+review charts and in Phase 4.
+
+### 8.1 New York-aligned candles (Y21) [CONFIRMED] — data change, built first
+- D1 opens **18:00 New York**; H4 opens **18:00, 22:00, 02:00, 06:00, 10:00, 14:00 NY**; W1 opens
+  **Sunday 18:00 NY**. Built from M1, daylight saving handled, stored next to Deriv's own candles.
+- All CRT / fractal-model reading (C1–C4, C2/C3 closures, PDH/PDL, PWH/PWL, OTE anchors, day types,
+  weekly profiles) uses these candles. Deriv's GMT candles are kept for comparison only.
+
+### 8.2 Order-block family (Y22) [CONFIRMED]
+- **OB entry line** = the open of the OB candle (zone and 50% rule in 2.3 unchanged).
+- **Mitigation block:** low → high → **higher** low (no sweep, a failure swing) → break of the high;
+  zone = the up-candles that made the high (bear: mirror). Same first-touch and 50% rules as an OB.
+- **Propulsion block:** a candle that trades into an OB and pushes away; line at its open, mean
+  threshold = 50% of its body; a body close back past it = failed.
+- Both join the PD-array list (1.2 item 2 / 1.7 A). **Unicorn** = breaker overlapping an FVG → ★.
+
+### 8.3 Time-level opens (Y23) [CONFIRMED as ★]
+Lines at 18:00, 00:00, 02:00, 08:30, 10:00 NY, plus 09:30 for US30/NAS100. Long below the 00:00 open
+(indices: or the 08:30 open) = discount ★; short above = premium ★. At most one ★ from this rule.
+
+### 8.4 Candle sequence entries (Y30, Y31, Y32, Y37) [CONFIRMED]
+- **CISD inside the HTF candle (Y32):** a C2 swing counts only if the LTF CISD prints before C2
+  closes; a C3 swing only if C3 closes beyond the CISD line. Late or missing = no setup.
+- **Entry in candle 2 (Y30):** allowed when C2 has swept C1's extreme with a small wick (under 25% of
+  its range so far, est.) and the LTF CISD prints while C2 is open; graded **one step lower** than a
+  C3 entry.
+- **Candle EQ (Y31):** C3 entries may use the 50% of C2; C4 entries the 50% of C3. ★ when it lines
+  up with the OTE band (7.4).
+- **Signal timing (Y37):** the signal fires when the LTF forms the **new protected swing** after the
+  CISD (7.1), not on the CISD itself, and only if TP1 is **at least 2R** away. Under 2R = no signal.
+
+### 8.5 Filters (Y26, Y29, Y33, Y34, Y38) [CONFIRMED]
+- **Dealing range (Y26):** HTF swing high to swing low of the current C1–C3 leg; a long above its 50%
+  or a short below it gets a warning and no signal (alert only).
+- **Asia (Y29):** Asia-session signals only when D1 is in C3 after a valid C2 closure; otherwise
+  alert only. London-reversal days (London sweeps an HTF level, CISD, NY continues) are labelled.
+- **Relevant swing lookback (Y33):** the entry swing is picked from the last **3 candles** of the HTF
+  of the pair (7.12).
+- **Intraday bias line (Y34):** bull bias holds while H1 closes stay above yesterday's 50% (8.1
+  D1); a close below = bias invalidated, longs that day become alert only, and shorts to PDL are
+  allowed at normal grade. Bear: mirror.
+- **Continuation blockers (Y38):** no continuation signal when (a) the CISD formed inside a
+  consolidation (last 8 LTF candles inside a range under 1.5 × ATR, est.), (b) the nearest LTF draw
+  was already taken before entry, or (c) the HTF target (DOL) was already reached today.
+
+### 8.6 Stops, targets and exits (Y24, Y25, Y27, Y35, Y36) [CONFIRMED]
+- **Body stop (Y35):** the body/OB stop is allowed only when it is within 0.5 × ATR (est.) of the
+  swing stop; otherwise the swing stop is used.
+- **Fractal-model targets (Y36):** TP1 = HTF candle 1's far extreme; TP2 = the next HTF swing beyond.
+  Replaces how TP1 is picked for this model only; partials as in 4.3.
+- **Early / late entry (Y24):** entry in the first half of the HTF C3's time = early; second half =
+  late. On a late entry, TP1 is capped at the expected C3 close; the rest is held for C4.
+- **Time exit (Y25):** close at the end of HTF C3, unless C3 closes as an expansion candle (close in
+  its top/bottom 25%, est.), then at the end of C4. Whichever of time exit or price target comes first.
+- **ADR reach (Y27):** 5-day ADR (est.). Target within one ADR from today's low (bull) / high (bear)
+  → ★; outside → no ★ and the note "target outside ADR".
+
+### 8.7 Weekly profiles (Y28) [CONFIRMED as label]
+Classic expansion, midweek reversal, consolidation reversal, intraweek reversal, Thursday counter,
+TGIF; labelled daily from the 8.1 D1 candles, never blocking. On Friday after a met weekly objective,
+a retrace of 20–30% of the week's range is a valid counter-trend target zone.
+
+### 8.8 Where each rule is built
+| Step | Rules |
+|---|---|
+| Phase 2 step 0 (data) | 8.1 |
+| 4 Structure | 8.4 (CISD timing, new protected swing) |
+| 5 Order blocks | 8.2 |
+| 7 Liquidity | 8.5 lookback, 8.6 ADR, 8.7 |
+| 8 Sessions & zones | 8.3, 8.5 dealing range / Asia / bias line |
+| 9 CRT & confluence | 8.4 C2 entry / candle EQ, 8.6 early/late, 8.5 blockers |
+| Phase 3 / 4 | 8.6 stops, targets and time exit; every (est.) number |
