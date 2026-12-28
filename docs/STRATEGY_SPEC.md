@@ -274,7 +274,6 @@ CRT is **one of three** setup models. Each is a setup in its own right:
    - Base candle: body ≤ 50% of its own range. No size limit on the whole base.
    - RBR / DBR (and DBD / RBD) is read from the 3 candles before the base.
 2. ~~**Last opposite candle before the move**~~ [DROPPED 2026-12-28: not a consolidation, and order blocks (2.3) already cover it. Kept in the engine as an off setting.]
-   - Note: this overlaps with order blocks. 2.3 will decide whether they are one concept or two.
 
 **Patterns** [CONFIRMED: all four]
 | Type | Demand | Supply |
