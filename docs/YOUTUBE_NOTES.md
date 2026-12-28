@@ -754,6 +754,239 @@ displacement tag, which timeframes) are kept as settings.
 
 ---
 
+## Blog PDF sweep, round 2 (38 PDFs, read 28 Dec 2026)
+Files: `data/ttrades_pdfs/13_…` to `50_…` (git-ignored). Summaries are in my own words. Proposals
+continue from Y20. None of these is in the spec until you sign it off.
+
+### Group B: zones, sessions, timing, ranges, weekly profiles
+
+**The big one: his candles open on New York time, Deriv's don't (PDFs 37 Trading London, 39 Time
+Levels, 38 Asia).** He reads the daily candle from the **18:00 New York open**, and H4 candles at
+**18:00, 22:00, 02:00, 06:00, 10:00, 14:00 New York**. His London model is built on exactly that:
+the 22:00 or 02:00 H4 candle forms the low/high of day, the 02:00 or 06:00 H4 candle is candle 3.
+Deriv's server is GMT+0, so its D1 opens at 00:00 GMT (19:00 NY in winter, 20:00 in summer) and its
+H4 opens at 00/04/08/12/16/20 GMT, one to two hours off his. Same market, different candles: a C2
+sweep on his chart can be a plain candle on Deriv's.
+
+#### Proposal Y21: New York-aligned D1 and H4 for all CRT / fractal-model reading
+- Build D1 (open 18:00 NY) and H4 (18/22/02/06/10/14 NY) ourselves from M1, the same way M5/M15 are
+  built now, with daylight saving handled. Use them for CRT, C2/C3/C4 closures, PDH/PDL, OTE anchors
+  and the fractal model.
+- Keep Deriv's own D1/H4 stored too, for comparison on the review charts.
+- Weekly candle: opens Sunday 18:00 NY (his weekly profiles assume it).
+- **Why it matters:** without this, the engine reads different candles from the ones you and he
+  read, and the whole candle-sequence part of the model is off. This is a Phase 1 data change, so I'd
+  do it first, before step 3.
+
+#### Proposal Y22: mitigation and propulsion blocks (PDFs 32–35)
+His order-block family, in his drawings:
+- **Order block (OB):** the last opposite candle before the move away from an important level. He
+  marks the OB line at the **open** of that candle (the spec uses the full candle with 50% as key
+  level; both stay, the open is added as the entry line).
+- **Breaker block:** low, then a high, then a **lower low that sweeps the first low**, then a move
+  that breaks the high. The zone is the up-candles that made the high. Matches spec 2.5.
+- **Mitigation block (new):** the same shape, but the second low is **higher** (no sweep, a failure
+  swing). Zone = the same up-candles. Often paired with SMT at the low or after an HTF level sweep.
+  Several stacked mitigation blocks are used one after another as price climbs.
+- **Propulsion block (new):** a candle that trades into an OB and then pushes away. Its line is at its
+  open; its **mean threshold is the 50% of its body**, and price should not close back below it.
+- **Unicorn:** breaker overlapping an FVG gets a ★ (confluence).
+- **Stops (breaker PDF):** two choices drawn, tight (beyond the block) and wide (beyond the sweep low).
+  Spec 4.1 already has both; nothing changes.
+Proposal: add mitigation and propulsion blocks to the PD array list (1.2 item 2), same first-touch
+rule and mean-threshold rule as OBs; unicorn = ★.
+
+#### Proposal Y23: time levels as reference lines (PDF 39)
+His lines, New York time: **18:00** (daily open), **00:00** (midnight open), **02:00 and 10:00** (H4
+opens), **08:30** (news), **09:30** (NYSE open, indices). Uses: OHLC/OLHC reading of D1 and H4,
+premium/discount from 00:00 and 08:30, Judas swing from 00:00, 08:30, 09:30.
+Proposal: draw these opens; a long below the 00:00 open (or the 08:30 for indices) = in discount ★,
+short above = in premium ★. 09:30 only for US30/NAS100.
+
+#### Proposal Y24: early vs late entry in candle 3 (PDF 40)
+His timeframe pairs, confirmed: H4→W1, H1→D1, M15→H4, M5→H1, M3→M30, M1→M15. An entry taken in the
+**first half** of the HTF candle 3's time is "early" and can run the full C3. One in the **second
+half** is "late": expect a smaller move in C3, the rest comes in candle 4.
+Proposal: tag every signal early/late; on a late entry, the first target is capped at the C3 close and
+the rest is held for C4.
+
+#### Proposal Y25: time-based exits (PDF 41)
+Candle types: expansion (big body, small wicks), reversal (long wick), consolidation (small body).
+He holds the trade **until the HTF candle 3 closes**. If C3 closes as an expansion candle (close near
+the extreme, small wick on the open side), he holds into C4 and exits at C4's close.
+Proposal: add a time exit: close at the end of C3 unless C3 closes as an expansion candle, then at the
+end of C4. It runs alongside the price targets; whichever comes first.
+
+#### Proposal Y26: dealing range filter (PDF 42)
+Dealing range = the HTF swing high to swing low of the current candle-1/2/3 leg; 50% splits premium
+and discount. He takes **longs only in discount, shorts only in premium** (both "wrong side" examples
+are crossed out), target the opposite extreme, at least 2R. For C3/C4 entries he uses the candle EQ
+(50% of the previous candle) instead.
+Proposal: long above the range 50% or short below it = blocked (warning only), target = range extreme;
+OTE (7.4) already covers most of this, so this mainly adds the block.
+
+#### Proposal Y27: ADR check for continuation (PDF 43)
+ADR = average daily range (he shows 3 days; I'd use 5). Continuation is expected only if a full ADR
+measured from today's low (bull) / high (bear) still reaches an **open target** (an untaken PDH/PDL or
+swing). If the target is already taken or out of ADR reach, "don't expect continuation".
+Proposal: target beyond today's ADR reach → no ★ and a note "target outside ADR"; inside → ★.
+
+#### Proposal Y28: weekly profiles as context labels (PDFs 44–49)
+Six weekly shapes, all from daily candles inside the week:
+- **Classic expansion:** Mon/Tue makes the week's low (bull), Tue–Thu expand, Fri small.
+- **Midweek reversal:** Mon–Tue run the wrong way, Wed sweeps and makes the low, Thu–Fri expand.
+- **Consolidation reversal:** Mon–Wed range, Thu sweeps one side and reverses, Fri expands.
+- **Intraweek reversal:** a big wrong-way move early in the week, a small pause, then a full reversal
+  that closes the week at the other extreme.
+- **Thursday counter:** Mon–Wed trend, Thursday reverses, Friday follows; the weekly candle is mostly wick.
+- **TGIF:** week's low on Mon/Tue (bull), expansion into a key level by Thursday, weekly objective met;
+  Friday retraces **20–30% of the week's range** back into it.
+Proposal: label the likely profile each day (label only, no blocking). On Friday after a met weekly
+objective, the TGIF retrace becomes a valid counter-trend target zone.
+
+#### Proposal Y29: trading Asia and London with the fractal model (PDFs 36–38)
+- **London reversal:** London sweeps an HTF key level, CISD, New York continues; the day forms its
+  low (bull) or high (bear) in London. Killzones match spec 7.11.
+- **Asia:** only when D1 has a C2 closure and C3 is expected; Asia can make the low/high of day.
+  Entry on H1 (positional) or the H4→M15 model during Asia.
+Proposal: allow Asia-session signals only when D1 is at C3 after a valid C2 closure; otherwise Asia
+signals are alert-only (today they're simply unstarred).
+
+#### SMT with the fractal model (PDF 50)
+SMT is read **at candle 2**: one asset's C2 takes C1's high, the correlated one doesn't (single SMT).
+Double SMT = it diverges on both the HTF candle and the LTF swing. Spec 7.7 (PSP) and 1.7 already cover
+this; double SMT gets the A+ grade as now. No new proposal.
+
+### Group A: candle sequence, swings, CISD, bias, stops, targets
+
+**Candle 2, Candle 2 closure, Candle 3, Candle 4 (PDFs 13–16)**
+- Two kinds of candle 2 at a sweep: a **large-wick reversal candle** (C2 pokes past C1, leaves a long
+  wick, small body back inside; the move comes in C3), and a **small-wick reversal expansion candle**
+  (C2 takes C1's extreme with only a small wick and then runs the other way in the same candle).
+- **Trading candle 2:** when C2 is of the second kind, he enters inside C2 on the lower timeframe after
+  the sweep and a CISD; C2 itself becomes the expansion.
+- **Continuation vs reversal closure:** C2 closing beyond C1's extreme = continuation closure; C2
+  sweeping C1's extreme and closing back inside C1's range = reversal closure. Both drawn into an HTF
+  key level. Matches spec 1.7 / 7.2.
+- **Candle EQ:** for an entry in C3 he uses the 50% of C2; for an entry in C4, the 50% of C3. Price
+  retraces into that 50% and holds.
+- **Trading candle 3:** first LTF CISD early in C3 = entry; a second CISD later in C3 = re-entry.
+- **Candle 4 / swing formation:** a D1 swing low is three candles; the third closes back above the
+  middle candle's range. The 4th day is the continuation day. Top-down: D1 bias → H1 structure (CISD) →
+  M5 entry (OB).
+
+#### Proposal Y30: entries inside candle 2
+If C2 has swept C1's extreme and the LTF prints a CISD while C2 is still open, with the C2 wick still
+small (under ~25% of its range so far), allow the entry in C2 (graded one step lower than a C3 entry,
+since C2 can still turn into a large-wick candle). Otherwise wait for C3 as now.
+
+#### Proposal Y31: candle EQ as a C3 / C4 entry level
+For C3 entries, the 50% of C2 is an entry level; for C4 entries (7.2), the 50% of C3. When it lines up
+with the OTE band (7.4) → ★. Spec 1.7 D's C4 rule already uses C3's 50% as the "move done" line, so
+this is the same level used for the entry side.
+
+**Relevant swings, Ideal formation, CISD, IC-CISD (PDFs 17–21)**
+- **His swing point is a 3-candle swing** (a low with a higher low on each side; C3 closes back above
+  C2). Ours is a 2-candle fractal plus the 2.0 ATR size rule, so ours is stricter on size, his on
+  closure. No change: our size filter does the "valid separation" job.
+- **Valid separation:** a relevant swing low only counts if the move after it clears the last swing
+  high's range by a clear gap (his blue box). An overlapping, choppy move away = invalid separation.
+  Our 2.0 ATR "move out" rule is the same idea.
+- **Lookback:** relevant swings are taken from the **last 3 HTF candles** of the pair (e.g. for M5
+  entries, the last 3 H1 candles).
+- **Breakout vs manipulation:** a sweep with a close beyond the level and follow-through = breakout;
+  a sweep that closes back inside = manipulation (the model's C2).
+- **Ideal formations:** the best setups have the C2 wick sweep **and** a CISD inside an FVG/PD array,
+  with C3 (or C4) the expansion.
+- **CISD confirms the swing:** an HTF C2 swing is valid only if the LTF prints a CISD **before the HTF
+  candle closes**. If the CISD comes late, or C2 closes with no LTF CISD, the swing is invalid.
+  For C3 swings: valid when the CISD appears and C3 closes past it; invalid when price chops sideways
+  around the CISD line, or C3 closes back the other way.
+- **CISD vs MSS:** MSS breaks the last swing low/high; CISD is the close past the **open of the series
+  of candles that made the last leg**. CISD comes earlier (closer to the turn) than MSS. Matches 1.3.
+- **IC-CISD (intracandle CISD):** for an entry inside a forming HTF candle, the CISD is read on the LTF
+  inside that one HTF candle; the protected swing is the low made inside that same candle.
+
+#### Proposal Y32: CISD must happen inside the HTF candle
+A C2 swing counts only if the LTF CISD prints **before C2 closes**; a C3 swing only if C3 closes beyond
+the CISD line. A late or missing CISD = no setup. Today the spec only says "CISD after the sweep".
+
+#### Proposal Y33: lookback for relevant swings = 3 HTF candles
+When picking the relevant swing for a fractal-model entry, only look back over the last 3 candles of
+the higher timeframe of the pair (7.12). Older swings are context, not the entry swing.
+
+**Daily bias, Easy daily bias, Next day model, Invalidation of bias (PDFs 22–25)**
+- **Draws:** PDH/PDL, PWH/PWL and swing points are the draws on liquidity. A **failure to displace**
+  past one of them (wick through, no close beyond) frames a reversal.
+- **Easy daily bias (one rule):** look at yesterday's candle and its 50%.
+  - Price takes yesterday's high and **closes back below** it → expect a reversal (bearish).
+  - Price takes yesterday's high and **closes above** it → expect continuation; the retrace should
+    hold **above yesterday's 50%**.
+- **Next day model:** a day that closes back inside (failure to displace) or respects a PD array tells
+  you the next day's direction; a later close past yesterday's EQ, or a CISD the other way, flips it.
+- **Two ways the bias is invalidated:**
+  1. *Opposing setup:* price takes yesterday's high (bull bias) and forms a full reversal (CISD down)
+     off it.
+  2. *Invalidation of EQ:* price closes below yesterday's 50% (bull bias).
+  After either, he takes "invalidation trades" the other way, down to the opposite draw.
+
+#### Proposal Y34: yesterday's 50% as the bias line
+- Bull bias holds while H1 closes stay above yesterday's 50%; a close below = bias invalidated (all
+  longs that day are cancelled or alert-only).
+- After an invalidation, short setups that day are allowed with the normal grade, target PDL. Mirror
+  for bear bias.
+- Spec 7.8 already reads relevant/failure swings on D1; this adds the intraday "is the bias still on"
+  check.
+
+**Stop losses (two PDFs), Trailing stops, Targets (PDFs 26–29)**
+- **Two stop invalidations:** *full* (below the protected swing's wick) and *body* (below the body of
+  the opposing candle / OB). He says each trader has to test which works for their PD array; same
+  as our [PHASE 4 TEST] in 2.4 and 4.1.
+- **Valid stop refinement:** a body stop is fine **only when the swing wick is small**, so both stops
+  are close. When the swing has a long wick far below the body, the body stop is "not valid
+  refinement": he uses the swing stop.
+- **Trailing:** trail to each new **protected swing** as the LTF makes higher lows (matches our 7.13
+  test). Combined with the fractal model: trail to below C2's low, then to below C3's swing on the LTF.
+- **Trail or take profit:** hold when the HTF candle is still early and has room to its target; take
+  profit when the HTF candle is already near its expected range (already expanded).
+- **Targets:** the HTF candle-1 extreme (the swing the C2 sweep came from) is the first target; the
+  next HTF swing beyond it is the second. Aligning targets: a W1/D1/H4 target that lines up with the
+  LTF one is preferred.
+
+#### Proposal Y35: body stop only when the wick is small
+Allow the tighter body stop only if the gap between body stop and swing stop is under about 0.5 ×
+ATR on the entry timeframe; otherwise force the swing stop. This stops the engine from picking a tight
+stop that sits inside a long sweep wick.
+
+#### Proposal Y36: first target = candle 1's opposite extreme
+For fractal-model entries, TP1 = the far extreme of HTF candle 1 (bull: C1's high after the C2 low
+sweep), TP2 = the next HTF swing beyond it. Fits 4.3; only replaces how TP1 is picked for this model.
+
+**A+ entry checklist, Why continuations fail (PDFs 30–31)**
+- **His 5-step checklist** (H1 → M5 example):
+  1. C2 closure on the HTF (better: inside a point of interest, e.g. an H1 FVG).
+  2. CISD on the LTF (better: displacement away).
+  3. A new protected swing on the continuation (better: **2R available into the first target**).
+  4. Entry. 5. Trade management.
+  This is our spec 1.7 A + 7.1 + 7.4 almost word for word. New detail: the entry comes **after** the
+  new protected swing forms on the continuation, not on the first CISD.
+- **Three reasons continuations fail:**
+  1. *Consolidation:* the CISD forms inside a sideways range; the "break" is just the range top.
+     Fix: wait for price to leave the range, or for a sweep of the range's other side, then CISD.
+  2. *Short-term target already taken:* the nearby swing high was already swept before the
+     continuation entry, so there is no fresh draw. Fix: wait for a retrace and a new swing.
+  3. *HTF target already taken:* the HTF draw has been reached. Avoid continuation trades after that.
+
+#### Proposal Y37: entry only after the new protected swing, with 2R to the first target
+For the fractal model: the signal fires when the LTF makes a new protected swing after the CISD (not
+on the CISD itself), and only if TP1 is at least 2R away. Under 2R = no signal (today it's a grade
+penalty only).
+
+#### Proposal Y38: three continuation blockers
+- CISD formed inside a consolidation (the last ~8 LTF candles inside a range under 1.5 × ATR) → wait.
+- The nearest LTF draw was already taken before entry → no continuation signal.
+- The HTF target (DOL) already reached today → no continuation signals in that direction.
+
 ## PDF findings (the free PDFs from his blog, read 27 Dec 2026)
 The nine PDFs are mostly diagrams, so they settle *where things are anchored* more than they
 add new ideas. Stored in the git-ignored `data/ttrades_pdfs/` (never pushed). Summaries below
@@ -870,9 +1103,28 @@ C3 is smaller than C2); no C4 entry past that 50%.
 | Y18 | FVG: a body close past the CE ends its use as key level / booster / entry (video 10) | Rule change | 2.4 |
 | Y19 | IFVG: tradable on any retest until invalidated; first retest ★ (video 10) | Rule change + Phase 4 test | 2.4 |
 | Y20 | Volume imbalances and gaps as PD arrays (video 10) | New PD array | 2.4 / 1.7 F |
+| Y21 | **New York-aligned D1 (18:00) and H4 (18/22/02/06/10/14) candles**, weekly from Sun 18:00 | Data change (do first) | 1.7 / Phase 1 |
+| Y22 | Mitigation and propulsion blocks as PD arrays; unicorn (breaker + FVG) ★ | New PD arrays | 2.3 / 2.5 |
+| Y23 | Time-level opens (18:00, 00:00, 02:00, 08:30, 09:30, 10:00): discount/premium ★ | New ★ | 1.7 F / 7.10 |
+| Y24 | Early vs late entry in candle 3; late entry caps TP1 at the C3 close | New tag + target rule | 7.12 / 4.3 |
+| Y25 | Time exit at the C3 close, or the C4 close if C3 is an expansion candle | New exit | 4.3 |
+| Y26 | Dealing range: long only in discount, short only in premium | New filter (warning) | 1.9 / 7.4 |
+| Y27 | ADR reach check for continuation targets | New ★ / note | 1.9 |
+| Y28 | Six weekly profiles as labels; TGIF Friday retrace 20–30% of the week | New label | 7.9 |
+| Y29 | Asia signals only when D1 is at C3 after a C2 closure; London reversal | Rule change | 7.11 |
+| Y30 | Entry inside candle 2 (small-wick C2 + LTF CISD), graded one step lower | New entry | 1.7 A |
+| Y31 | Candle EQ (50% of C2 for C3 entries, of C3 for C4 entries) as entry level | New entry level | 7.2 / 7.4 |
+| Y32 | The LTF CISD must print before the HTF candle closes | Rule change | 1.7 A |
+| Y33 | Relevant swing lookback = last 3 HTF candles | Rule change | 7.8 / 7.12 |
+| Y34 | Yesterday's 50% as the intraday bias line; invalidation trades after it breaks | New filter | 7.8 |
+| Y35 | Body stop allowed only when it's within 0.5 ATR of the swing stop | Rule change | 4.1 |
+| Y36 | Fractal-model TP1 = candle 1's far extreme, TP2 = next HTF swing | Target rule | 4.3 |
+| Y37 | Entry after the new protected swing, and only with ≥ 2R to TP1 | Rule change | 1.7 A / 4.3 |
+| Y38 | Three continuation blockers (consolidation, draw already taken, HTF target reached) | New filters | 1.7 |
 
 Y1–Y17 were signed off on 27 Dec 2026 and are spec Section 7. Y18–Y20 were signed off on 28 Dec 2026
 as part of his FVG model, which replaced spec 2.4.
+Y21–Y38 (blog PDF sweep, round 2, 28 Dec 2026) are **awaiting your sign-off**.
 
 Everything marked "Phase 4" is tested, not assumed. The detectors are built in Phase 2 steps
 4 (structure, Y4), 7 (liquidity, Y14), 8 (sessions, OTE, profiles: Y8, Y10, Y11, Y16) and 9
