@@ -5,6 +5,7 @@
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show structure  (step 4)
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show blocks  (step 5)
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show zones   (step 6)
+    python -m tradeassist.review_chart EURUSD M15 2026-11-02 2026-11-07 --show liquidity  (step 7)
 
 Writes data/charts/<SYMBOL>_<TF>_<from>_<to>.html. Primitives are computed on a
 long run of history before the window (so ATR and swings are warmed up), then
@@ -24,6 +25,7 @@ from .primitives.displacement import displacement
 from .primitives.fvg import zones
 from .primitives.structure import market_structure
 from .primitives.blocks import blocks
+from .primitives import liquidity as liq
 from .primitives.sd import sd_zones
 from .primitives.sr import sr_zones
 from .primitives.swings import SwingSettings, swings
@@ -319,13 +321,104 @@ ZONE_NOTES = ("<b>Support / resistance</b> (red = resistance, green = support): 
               "wick, until the 2nd test or a body close past the far edge. No ATR is used.")
 
 
+def liquidity_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    last = df.index[-1]
+    win = df.loc[a:b]
+    pad = 2 * (win.high - win.low).mean()
+    lo, hi = win.low.min() - pad, win.high.max() + pad
+    start = a - pd.Timedelta(days=120)
+    d1 = store.load(symbol, Timeframe.parse("D1"), start=start - pd.Timedelta(days=400), end=b)
+    w1 = store.load(symbol, Timeframe.parse("W1"), start=start, end=b)
+
+    def lines(lv, color, label_fn, dashed=False):
+        lv = lv[(lv.known_at < b) & (lv.taken_at.isna() | (lv.taken_at > a)) & (lv.price >= lo) & (lv.price <= hi)]
+        boxes, marks = [], []
+        for _, r in lv.iterrows():
+            end = r.taken_at if pd.notna(r.taken_at) else last
+            boxes.append(Box(max(r.known_at, a), end, r.price, r.price, color, dashed=dashed))
+            t0 = max(r.known_at, a)
+            marks.append(Marker(df.index[df.index.searchsorted(t0)], "aboveBar" if r.side == "high" else "belowBar",
+                                color, "circle", label_fn(r)))
+        rows = [{"level": label_fn(r), "price": r.price, "known (UTC)": fmt(r.known_at), "taken (UTC)": fmt(r.taken_at)}
+                for _, r in lv.iterrows()]
+        return marks, rows, boxes
+
+    pl = liq.period_levels(df, d1, w1)
+    layers = []
+    for name, kinds, color, on in (("Previous day high / low", ("PDH", "PDL"), "#1565c0", True),
+                                   ("Previous week high / low", ("PWH", "PWL"), "#6a1b9a", True),
+                                   ("Previous month high / low", ("PMH", "PML"), "#000000", True)):
+        m, r, bx = lines(pl[pl.kind.isin(kinds)], color, lambda x: x.kind)
+        layers.append(Layer(name, m, r, on, bx))
+    if tf.minutes < 240:
+        sl = liq.session_levels(df)
+        m, r, bx = lines(sl, "#ef6c00", lambda x: x.kind.replace("london", "LON").replace("asia", "AS").replace("ny", "NY")
+                         .replace(" high", "H").replace(" low", "L"), dashed=True)
+        layers.append(Layer("Session highs / lows (Asia, London, NY)", m, r, False, bx))
+    eq = liq.equal_levels(df)
+    m, r, bx = lines(eq, "#c62828", lambda x: x.kind)
+    layers.append(Layer("Equal highs / lows", m, r, True, bx))
+
+    days, sw = liq.daily_context(d1)
+    rel = sw[~sw.failure]
+    rel_rows, rel_boxes, rel_marks = [], [], []
+    for title, part, color, dashed, on in (("D1 relevant swings", sw[~sw.failure], "#2e7d32", False, False),
+                                           ("D1 failure swings (targets)", sw[sw.failure], "#8e24aa", True, True)):
+        boxes, rows = [], []
+        for t, r in part.iterrows():
+            known = days.end.iloc[int(r.known_pos)]
+            gone = r.taken_day if pd.notna(r.taken_day) else None
+            end = days.start.loc[gone] if gone is not None else last
+            if pd.isna(known) or known >= b or end <= a or not (lo <= r.price <= hi):
+                continue
+            boxes.append(Box(max(known, a), min(end, last), r.price, r.price, color, dashed=dashed))
+            rows.append({"swing day": f"{t:%a %d %b}", "side": r.kind, "price": r.price,
+                         "failure of": "" if pd.isna(r.failure_of) else f"{r.failure_of:%a %d %b}",
+                         "taken": "" if pd.isna(r.taken_day) else f"{r.taken_day:%a %d %b}"})
+        layers.append(Layer(title, [], rows, on, boxes))
+
+    rl = liq.round_levels(symbol, lo, hi)
+    rb = [Box(a, last, p, p, "#9e9e9e" if not mj else "#424242", dashed=not mj) for p, mj in zip(rl.price, rl.major)]
+    layers.append(Layer("Round numbers (solid = major)", [], [], False, rb))
+
+    dd = days[(days.index >= a.normalize()) & (days.index < b)]
+    dmarks, drows = [], []
+    for t, r in dd.iterrows():
+        pos = df.index.searchsorted(r.start)
+        if pos >= len(df):
+            continue
+        tag = {"small-wick reversal": "SWR", "continuation": "CONT"}.get(r.day_type, "")
+        if tag:
+            up = r.day_dir > 0
+            dmarks.append(Marker(df.index[pos], "belowBar" if up else "aboveBar", "#00897b" if up else "#d81b60",
+                                 "arrowUp" if up else "arrowDown", tag))
+        drows.append({"day": f"{t:%a %d %b}", "day type": r.day_type + ("" if not tag else (" (bull)" if r.day_dir > 0 else " (bear)")),
+                      "manipulation": {1: "bull", -1: "bear"}.get(int(r.manipulation), ""),
+                      "ADR (5 days)": round(r.adr, 5) if pd.notna(r.adr) else "", "range": round(r.high - r.low, 5),
+                      "weekly profile so far": r.weekly_profile})
+    layers.append(Layer("Day types (SWR / CONT)", dmarks, drows, True))
+    return layers
+
+
+LIQ_NOTES = ("Lines are liquidity levels; each runs from when it became known until price trades through it (taken). "
+             "<b>PDH/PDL</b> (blue), <b>PWH/PWL</b> (purple), <b>PMH/PML</b> (black): previous day / week / month. Deriv's "
+             "short Sunday candle counts as part of Monday. <b>EQH/EQL</b> (red): equal highs / lows, two swing points "
+             "within 0.1 x ATR. Tick <i>Session highs / lows</i> for Asia (AS), London (LON) and New York (NY) in "
+             "New York time. <b>D1 failure swings</b> (dashed purple): a daily low that ran back to an earlier low "
+             "without taking it; never trade away from them, they are targets. Tick <i>D1 relevant swings</i> for "
+             "the rest. <b>SWR</b> = small-wick reversal day, <b>CONT</b> = continuation day (7.9); other days are "
+             "alert only. The day table also lists manipulation days, the 5-day ADR and the weekly profile so far. "
+             "ATR is used only as the 'how close' tolerance.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("symbol")
     ap.add_argument("timeframe")
     ap.add_argument("start", help="first day shown, e.g. 2026-11-02")
     ap.add_argument("end", help="day after the last day shown, e.g. 2026-11-07")
-    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones"], default="swings", help="what to mark up")
+    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity"], default="swings", help="what to mark up")
     args = ap.parse_args(argv)
     tf = Timeframe.parse(args.timeframe)
     s = load_settings()
@@ -341,6 +434,9 @@ def main(argv=None) -> int:
         layers, notes, what = fvg_layers(df[df.index < b], a, b), FVG_NOTES, "fair value gaps"
     elif args.show == "blocks":
         layers, notes, what = block_layers(df[df.index < b], a, b), BLOCK_NOTES, "order blocks"
+    elif args.show == "liquidity":
+        layers, notes, what = (liquidity_layers(df[df.index < b], a, b, args.symbol, store, tf), LIQ_NOTES,
+                               "liquidity levels")
     elif args.show == "zones":
         layers, notes, what = zone_layers(df[df.index < b], a, b), ZONE_NOTES, "support & resistance, supply & demand"
     elif args.show == "structure":

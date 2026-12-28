@@ -7,10 +7,11 @@ Status markers: **[CONFIRMED]** = agreed · **[OPEN]** = needs your answer · **
 > zones are marked by clear candle rules (no size measure). ATR stays in the risk part only: the stop buffer
 > (4.1, 6.6), stop-width caps (6.5) and stop / target sizing. The 50% levels of blocks (mean threshold)
 > are used by the engine but **not drawn**.
-> Later rules that still mention ATR outside risk are **marked for a non-ATR replacement**, decided when
-> we build them: 1.6 round-number distance, 1.9 equal highs/lows, 1.8 target tie-break, 2.2 S/R reaction
-> and width cap, 2.2 S&D base span, 7.6 large leg and ★ distance, 7.8 failure swing, 7.9 day types,
-> 8.5 consolidation, 8.6 body stop.
+> **Updated 2026-12-28:** ATR is used where it is genuinely needed for accuracy, mainly as a "how close is
+> close" tolerance that has to work on every market and timeframe (1.7 F round numbers, 1.9 equal
+> highs/lows, 7.8 failure swings, 7.9 day types). It is never a zone-size filter (2.1, 2.2 have none).
+> Still to decide when built: 1.9 target tie-break, 7.6 large leg and ★ distance, 8.5 consolidation,
+> 8.6 body stop.
 
 ---
 
@@ -162,6 +163,7 @@ Two signals count:
 - Session highs / lows: Asia, London, New York. [CONFIRMED] session times in New York time: Asia 20:00–00:00, London 02:00–05:00, New York 07:00–10:00 (converted from Deriv server time in Phase 1, daylight saving handled).
 - Unfilled FVGs and untaken swing highs/lows on higher timeframes.
 - A level counts only while it is **untaken** (price hasn't traded through it since it formed).
+- **Built 2026-12-28 (step 7):** days are Deriv's D1 candles with the short **Sunday candle merged into Monday** (so Monday's previous day is Friday); weeks are Deriv's W1; months are calendar months. Equal highs / lows use raw 2-candle swing points with nothing beyond them in between; the level is the higher high (lower low). Sessions are known once their last candle closes.
 
 **Choosing the target** [CONFIRMED: CRT target first, then the nearest level]
 1. TP1 = C1 midpoint, TP2 = C1 opposite extreme (from 1.5).
@@ -685,6 +687,9 @@ DXY history starts July 2025, so DXY PSP is backtested from then.
 - **Valid manipulation:** a sweep of a relevant swing closing back inside, whose new extreme is not
   itself within 0.25 × D1 ATR of another daily low to the left.
 - Becomes a D1 bias input in 1.2 next to CRT.
+- **Built 2026-12-28 (step 7):** D1 swings are **3-day swing points** (one day each side), so they are
+  known one day later; 2-candle fractals gave only one swing every 4 days. D1 ATR = 14-day average up
+  to the previous day. The SMT exception is applied in step 9.
 
 ### 7.9 Tradable day types (Y15) [CONFIRMED]
 Each day is labelled on the alert:
@@ -694,6 +699,11 @@ Each day is labelled on the alert:
   yesterday measured from its close to its opposing extreme (highs mirror).
 - **Not tradable:** a deep run from the open, or yesterday's 50% broken. Setups are **alert only**;
   Phase 4 measures whether skipping them helps.
+- **Built 2026-12-28 (step 7), labels on completed days:** small-wick reversal = the day trades through a
+  relevant swing that lies between its open and its extreme, the run from the open is ≤ 0.3 × D1 ATR,
+  and the day closes the other way. On 2 years of EURUSD / XAUUSD / NAS100 only **4–5% of days** get a
+  tradable label (about 1 a month small-wick reversal, 1–2 a month continuation): the rest would be
+  alert only. Phase 4 must show whether that filter earns its cost. The live (intraday) label is step 9.
 
 ### 7.10 Seven-hour daily profile (Y16) and midnight open (Y10) [CONFIRMED]
 - 7-hour candles at **18:00, 01:00, 08:00 NY**, built from H1/M1 (daylight saving handled).
@@ -808,7 +818,12 @@ Lines at 18:00, 00:00, 02:00, 08:30, 10:00 NY, plus 09:30 for US30/NAS100. Long 
 
 ### 8.7 Weekly profiles (Y28) [CONFIRMED as label]
 Classic expansion, midweek reversal, consolidation reversal, intraweek reversal, Thursday counter,
-TGIF; labelled daily from the 8.1 D1 candles, never blocking. On Friday after a met weekly objective,
+TGIF; labelled daily from the 8.1 D1 candles, never blocking.
+**Built 2026-12-28 (step 7), thresholds est.:** classic = low Mon/Tue, high Wed or later; midweek =
+Mon–Tue wrong way, low Wed; intraweek = low Tue after a wrong-way run of ≥ half the range, closes in the
+top 20%; consolidation = Mon–Wed range ≤ half the week, Thu sweeps it, closes beyond the other side;
+Thursday counter = body ≤ 35% of the range, closes mid-range, Thu reverses a Mon–Wed trend; TGIF = low
+Mon/Tue, high Thu, Friday retraces 20–35%. Bear weeks mirror. "forming" until Wednesday. On Friday after a met weekly objective,
 a retrace of 20–30% of the week's range is a valid counter-trend target zone.
 
 ### 8.8 Where each rule is built
