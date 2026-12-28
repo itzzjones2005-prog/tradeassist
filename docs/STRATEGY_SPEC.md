@@ -311,6 +311,8 @@ space between them (at candle 2) is the FVG.
   case the **closes stay on the right side of the CE**. A wick past the CE is fine.
 - **Not respected:** a candle **body closes beyond the CE** (against the gap). From then on it no
   longer counts as a key level, booster or entry. It stays a liquidity target until filled.
+- **Confirmed 2026-12-28:** a touched gap stays usable (TTrades' rule); it is **not** used up on its
+  first touch. Review charts still end each box at the first touch, for readability only.
 
 **Lifecycle**
 | State | Happens when | Counts as key level / entry | Counts as target |
