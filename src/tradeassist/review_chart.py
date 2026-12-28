@@ -1,6 +1,7 @@
 """Make a review chart of the primitives built so far.
 
-    python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07
+    python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07            (swing points)
+    python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show fvg  (FVGs, step 3)
 
 Writes data/charts/<SYMBOL>_<TF>_<from>_<to>.html. Primitives are computed on a
 long run of history before the window (so ATR and swings are warmed up), then
@@ -16,8 +17,10 @@ import pandas as pd
 from .config import ROOT, load_settings
 from .data.history import HistoryStore
 from .data.timeframes import Timeframe
+from .primitives.displacement import displacement
+from .primitives.fvg import zones
 from .primitives.swings import SwingSettings, swings
-from .viz import Layer, Marker, chart_html, save
+from .viz import Box, Layer, Marker, chart_html, save
 
 WARMUP_CANDLES = 600
 
@@ -52,12 +55,91 @@ def swing_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Lay
     return layers
 
 
+BULL, BEAR, INV_BULL, INV_BEAR = "#2e7d32", "#c62828", "#1565c0", "#ef6c00"
+
+
+def _end(r, cols, b):
+    ts = [r[c] for c in cols if pd.notna(r[c])]
+    return min(min(ts), b) if ts else b
+
+
+def fvg_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp) -> list[Layer]:
+    z = zones(df)
+    last = df.index[df.index < b][-1]
+    win = df[(df.index >= a) & (df.index < b)]
+    pad = (win.high - win.low).mean() * 3                 # only zones near this window's prices
+    lo, hi = win.low.min() - pad, win.high.max() + pad
+    alive = z[(z.known_at < b) & (z.bottom <= hi) & (z.top >= lo)]
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+
+    def key_box(r):
+        end = _end(r, ["not_respected_at", "filled_at", "inverted_at"], last)
+        return Box(max(r.first_candle, a), end, r.top, r.bottom, BULL if r.kind == "bull" else BEAR, r.ce)
+
+    def key_rows(sub):
+        return [{"made (last candle, UTC)": fmt(r.known_at), "type": r.type.upper(),
+                 "kind": "BISI (bull)" if r.kind == "bull" else "SIBI (bear)",
+                 "top": r.top, "bottom": r.bottom, "CE": round(r.ce, 6), "size (ATR)": round(r.size_atr, 2),
+                 "displacement": "yes" if r.displacement else "", "tapped": fmt(r.tapped_at), "CE reached": fmt(r.ce_at),
+                 "not respected": fmt(r.not_respected_at), "filled": fmt(r.filled_at), "inverted": fmt(r.inverted_at)}
+                for _, r in sub.iterrows()]
+
+    def shown(sub):   # alive inside the window as a key level
+        ends = sub.apply(lambda r: _end(r, ["not_respected_at", "filled_at", "inverted_at"], last), axis=1) if len(sub) else []
+        return sub[(pd.Series(ends, index=sub.index) > a) | (sub.known_at >= a)] if len(sub) else sub
+
+    fv = alive[alive.type == "fvg"]
+    disp = shown(fv[fv.displacement])
+    other = shown(fv[~fv.displacement])
+    vig = shown(alive[alive.type != "fvg"])
+    inv = alive[alive.inverted_at.notna() & (alive.inverted_at < b)]
+    inv = inv[inv.ifvg_invalid_at.isna() | (inv.ifvg_invalid_at > a)]
+    inv_boxes, inv_marks, inv_rows = [], [], []
+    for _, r in inv.iterrows():
+        end = r.ifvg_invalid_at if pd.notna(r.ifvg_invalid_at) and r.ifvg_invalid_at < last else last
+        color = INV_BEAR if r.kind == "bull" else INV_BULL        # a failed BISI becomes resistance
+        inv_boxes.append(Box(max(r.inverted_at, a), end, r.top, r.bottom, color, r.ce, dashed=True))
+        for k, t in enumerate(r.ifvg_retests):
+            if a <= t < b:
+                inv_marks.append(Marker(t, "aboveBar" if r.kind == "bull" else "belowBar", color, "circle",
+                                        "R1*" if k == 0 else f"R{k + 1}"))
+        if r.inverted_at >= a:
+            inv_rows.append({"inverted (UTC)": fmt(r.inverted_at),
+                             "now": "resistance" if r.kind == "bull" else "support",
+                             "top": r.top, "bottom": r.bottom, "CE": round(r.ce, 6),
+                             "retests": ", ".join(fmt(t) for t in r.ifvg_retests),
+                             "invalidated (body close past CE)": fmt(r.ifvg_invalid_at)})
+    d = displacement(df)
+    d = d[(d.index >= a) & (d.index < b)]
+    disp_marks = [Marker(t, "aboveBar" if r.direction > 0 else "belowBar", "#6a1b9a", "square",
+                         f"D{r.candles}" if r.candles > 1 else "D") for t, r in d.iterrows()]
+    return [
+        Layer("Displacement FVGs (key levels)", [], key_rows(disp[disp.known_at >= a]), True, [key_box(r) for _, r in disp.iterrows()]),
+        Layer("Other FVGs (entry timeframes)", [], key_rows(other[other.known_at >= a]), False, [key_box(r) for _, r in other.iterrows()]),
+        Layer("Inversions (IFVG), dashed", inv_marks, inv_rows, True, inv_boxes),
+        Layer("Volume imbalances / opening gaps", [], key_rows(vig[vig.known_at >= a]), False, [key_box(r) for _, r in vig.iterrows()]),
+        Layer("Displacement candles", disp_marks, [], False),
+    ]
+
+
+FVG_NOTES = ("<b>Green boxes</b> = bullish FVG (BISI), <b>red</b> = bearish FVG (SIBI); the thin middle line is the CE (50%). "
+             "A box ends when the gap stops being a key level: a candle <i>body</i> closes past the CE (not respected), "
+             "price trades to the far edge (filled), or a body closes beyond it (inverted). "
+             "<b>Dashed boxes</b> are inversions: a failed BISI turns into resistance (orange), a failed SIBI into support (blue). "
+             "They run until a body closes back past their CE. <b>R1*</b> marks the first retest (gets a star), R2, R3 the later ones. "
+             "Shown by default: gaps made by a displacement move (the ones used as key levels on D1/H4/H1). Tick "
+             "<i>Other FVGs</i> to see all gaps above 0.1 x ATR (used for entries on M15 and below), and "
+             "<i>Displacement candles</i> to see the strong moves (D = one candle, D2/D3 = a 2-3 candle run). "
+             "Only zones near this window's price range are drawn. The tables list when each event happened.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("symbol")
     ap.add_argument("timeframe")
     ap.add_argument("start", help="first day shown, e.g. 2026-11-02")
     ap.add_argument("end", help="day after the last day shown, e.g. 2026-11-07")
+    ap.add_argument("--show", choices=["swings", "fvg"], default="swings", help="what to mark up")
     args = ap.parse_args(argv)
     tf = Timeframe.parse(args.timeframe)
     s = load_settings()
@@ -68,16 +150,20 @@ def main(argv=None) -> int:
     if df.empty:
         print("No candles stored for that range.")
         return 1
-    layers = swing_layers(df, a, b)
     view = df[(df.index >= a) & (df.index < b)]
-    notes = ("<b>Proposed rule</b> (blue): a 2-candle fractal that stands out on both sides: the move <i>into</i> it "
-             "(from the last higher high / lower low) and the move <i>out</i> of it (before the level breaks) are both "
-             "at least 2 × the average ATR(14) of the last 100 candles. Tick the other layers to compare 1.5 and 2.5 ATR, "
-             "or the old rule. <b>Grey 'r'</b>: swings removed because the candle opened in the rollover window "
-             "(16:45-18:30 New York). The table lists when each swing became known: the engine cannot use a swing "
-             "before that candle closes.")
-    out = ROOT / "data" / "charts" / f"{args.symbol}_{tf.value}_{a:%Y-%m-%d}_{b:%Y-%m-%d}.html"
-    save(chart_html(view, f"{args.symbol} {tf.value}: swing points, {a:%d %b} - {b:%d %b %Y}", layers, notes), out)
+    if args.show == "fvg":
+        layers, notes, what = fvg_layers(df[df.index < b], a, b), FVG_NOTES, "fair value gaps"
+    else:
+        layers, what = swing_layers(df, a, b), "swing points"
+        notes = ("<b>Proposed rule</b> (blue): a 2-candle fractal that stands out on both sides: the move <i>into</i> it "
+                 "(from the last higher high / lower low) and the move <i>out</i> of it (before the level breaks) are both "
+                 "at least 2 × the average ATR(14) of the last 100 candles. Tick the other layers to compare 1.5 and 2.5 ATR, "
+                 "or the old rule. <b>Grey 'r'</b>: swings removed because the candle opened in the rollover window "
+                 "(16:45-18:30 New York). The table lists when each swing became known: the engine cannot use a swing "
+                 "before that candle closes.")
+    suffix = "" if args.show == "swings" else f"_{args.show}"
+    out = ROOT / "data" / "charts" / f"{args.symbol}_{tf.value}_{a:%Y-%m-%d}_{b:%Y-%m-%d}{suffix}.html"
+    save(chart_html(view, f"{args.symbol} {tf.value}: {what}, {a:%d %b} - {b:%d %b %Y}", layers, notes), out)
     print(out)
     return 0
 

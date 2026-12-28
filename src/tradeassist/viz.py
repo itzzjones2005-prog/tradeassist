@@ -37,12 +37,25 @@ class Marker:
 
 
 @dataclass
+class Box:
+    """A price zone drawn from `start` to `end`: top and bottom lines, plus an optional middle line."""
+    start: pd.Timestamp
+    end: pd.Timestamp
+    top: float
+    bottom: float
+    color: str
+    mid: float | None = None
+    dashed: bool = False
+
+
+@dataclass
 class Layer:
-    """One togglable group of markers, with rows for the table under the chart."""
+    """One togglable group of markers and boxes, with rows for the table under the chart."""
     name: str
     markers: list[Marker] = field(default_factory=list)
     rows: list[dict] = field(default_factory=list)
     on: bool = True
+    boxes: list[Box] = field(default_factory=list)
 
 
 def _t(ts: pd.Timestamp) -> int:
@@ -54,7 +67,10 @@ def chart_html(df: pd.DataFrame, title: str, layers: list[Layer], notes: str = "
                for t, r in df.iterrows()]
     lay = [{"name": l.name, "on": l.on,
             "markers": [{"time": _t(m.time), "position": m.position, "color": m.color,
-                         "shape": m.shape, "text": m.text} for m in l.markers]} for l in layers]
+                         "shape": m.shape, "text": m.text} for m in l.markers],
+            "boxes": [{"a": _t(b.start), "b": _t(b.end), "top": b.top, "bottom": b.bottom, "mid": b.mid,
+                       "color": b.color, "dashed": b.dashed} for b in l.boxes if _t(b.end) > _t(b.start)]}
+           for l in layers]
     tables = "".join(_table(l) for l in layers if l.rows)
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>{html.escape(title)}</title>
@@ -86,14 +102,28 @@ const chart = LightweightCharts.createChart(document.getElementById('chart'), {{
 const series = chart.addCandlestickSeries({{ upColor:'#26a69a', downColor:'#ef5350', borderVisible:false,
   wickUpColor:'#26a69a', wickDownColor:'#ef5350', priceFormat: {{ type:'price', precision: {_precision(df)}, minMove: {10 ** -_precision(df)} }} }});
 series.setData(candles);
+layers.forEach(l => {{
+  l.series = [];
+  l.boxes.forEach(b => {{
+    const lines = [[b.top, 2], [b.bottom, 2]];
+    if (b.mid !== null) lines.push([b.mid, 1]);
+    lines.forEach(([p, w]) => {{
+      const s = chart.addLineSeries({{ color: b.color, lineWidth: w, lineStyle: b.dashed ? 2 : 0,
+        lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, visible: l.on }});
+      s.setData([{{ time: b.a, value: p }}, {{ time: b.b, value: p }}]);
+      l.series.push(s);
+    }});
+  }});
+}});
 function redraw() {{
   const m = layers.filter(l => l.on).flatMap(l => l.markers).sort((a, b) => a.time - b.time);
   series.setMarkers(m);
+  layers.forEach(l => l.series.forEach(s => s.applyOptions({{ visible: l.on }})));
 }}
 const bar = document.getElementById('toggles');
 layers.forEach((l, i) => {{
   const lab = document.createElement('label');
-  lab.innerHTML = `<input type="checkbox" ${{l.on ? 'checked' : ''}}> ${{l.name}} (${{l.markers.length}})`;
+  lab.innerHTML = `<input type="checkbox" ${{l.on ? 'checked' : ''}}> ${{l.name}} (${{l.markers.length + l.boxes.length}})`;
   lab.querySelector('input').onchange = e => {{ layers[i].on = e.target.checked; redraw(); }};
   bar.appendChild(lab);
 }});

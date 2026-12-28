@@ -46,7 +46,7 @@ The scanner already built is a **prototype only**. We will rebuild it properly, 
 0. New York-aligned D1 / H4 / W1 candles (D1 18:00 NY, H4 18/22/02/06/10/14, W1 Sun 18:00), built from H1 after every download (`data/ny_candles.py`) for the Phase 4 comparison only; the engine reads Deriv's own candles, as on MT5 [8.1]. **Done.**
 1. Indicators: ATR(14), RSI(14), MFI(14), computed exactly as MT5 does [1.8, 1.11]. **Done.**
 2. Swing points: 2-candle fractals, swing size 2.0 × the 100-candle average ATR, the moment each swing becomes known; plus the chart-review tool [1.10]. **Done.**
-3. Displacement (single and multi-candle) and FVG / IFVG with their lifecycle [1.11, 2.4].
+3. Displacement (single and multi-candle) and FVG / IFVG / volume imbalance / opening gap with their lifecycle; review chart `--show fvg` [1.11, 2.4]. **Built, awaiting your chart review.**
 4. Structure: liquidity sweeps, BOS / CHoCH (body close with displacement), major swings, CISD (with the inside-the-HTF-candle timing), protected highs / lows with candidate → confirmed states [1.3, 1.7, 1.10, 7.1, 8.4].
 5. Order blocks, breaker, mitigation and propulsion blocks, unicorn [2.3, 2.5, 8.2].
 6. Support & resistance zones and supply & demand zones [2.1, 2.2].
