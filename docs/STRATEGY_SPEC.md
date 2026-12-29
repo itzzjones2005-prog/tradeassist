@@ -45,6 +45,15 @@ Default: when W1/D1/H4 disagree, **wait for the lower timeframe to realign** wit
 - **Exceptions** [CONFIRMED]:
   - *Weekly neutral:* W1 has no active CRT or clear direction while D1 and H4 agree → allowed (normal grading, 1.7 C).
   - *Counter-trend setups* (lower TF against the higher TF): **alert only**. Shown for information, never counted as a signal, never traded by the system.
+- **Changed 2026-12-29 (your call):** W1 against D1 and H4 no longer means "wait": the setup is sent
+  as an **alert with its entries**, for you to judge, since intraday trades often run against the week.
+- **Built 2026-12-29 (Phase 3 step 2, `strategy/bias.py`):** each timeframe's direction = its most
+  recent active CRT (not failed, TP2 not reached), else its last BOS / CHoCH while it holds (a body
+  close back beyond the swing the break came from cancels it), else neutral; used only once its
+  candle has closed. D1 neutral = no context; H4 neutral = wait; H4 against D1 = counter-trend
+  (alert only). Review chart `--show bias`.
+- **Changed 2026-12-29 (your call):** an H4 CRT against D1 flips H4 only once an H4 BOS / CHoCH in its
+  direction holds. Until then H4 keeps D1's direction and that CRT is a pullback (counter-trend alert).
 - **No clear context = no trade** [CONFIRMED, from book review P6]: if the structure TF has no clear bias (no active CRT, no clear BOS / CHoCH), the symbol is marked **"no context"** and skipped; the scanner moves on. Don't force a reading.
 
 ### 1.5 Candle Range Theory (CRT)
@@ -124,6 +133,15 @@ candle there is skipped. US500 is used as an index partner where listed.
 | **A** | B + lower-TF confirmation |
 | **A+** | A + SMT divergence + full W1 → D1 → H4 alignment |
 
+**Built 2026-12-29 (Phase 3 step 3, `strategy/crt_model.py`):** a formation is graded when it is known
+(C2's close; C3's for a C3 closure), with the bias of that moment. In the bias = setup; weekly against,
+against D1 or with H4 against D1 = alert; no context / waiting / the D1 way while H4 broke against it
+= skipped. A = a lower-TF CISD in time (8.4). AMD: the displacement close back inside counts as its
+confirmation (grade A); no SMT for a range yet, so AMD can't reach A+. The 50% hold check (E) is
+recorded when the next candle closes (`downgraded at`); the grade sent is the one known at the time.
+On Sep–Dec 2026 about 2 A / A+ setups a week on EURUSD H4 (31 of 177 formations; TP2 reached 71% vs
+56% for the alerts: early counts, not a backtest).
+
 **D. Candle 4: continuation check** [CONFIRMED]
 C4 tells us whether the expansion continues or the move is done.
 - *Continuation:* C4 closes beyond C3's close in the trade direction.
@@ -137,6 +155,12 @@ For extra edge, each candle in the sequence should close on the correct side of 
 
 **F. Edge boosters** [CONFIRMED as bonuses, not requirements]
 They never change the grade; they rank setups *within* a grade, shown as stars (e.g. **A ★★**).
+**Built 2026-12-29 (step 3):** stars applied now: C2 past 50%, key level (FVG / IFVG / OB family /
+breaker / S&D / S/R on the structure TF, known before C2 opened, that C2's sweep wick traded into),
+round number, RSI then MFI at the sweep (confirmation TF; divergence vs the lowest low / highest high of
+the 30 candles before C2), PSP, killzone and 7-hour profile at the CISD, and the CISD level vs the
+midnight open (indices also 08:30). OTE, projection band, candle EQ, the displacement FVG and SOT need
+the entry: step 5. Premium / discount extreme isn't used as a key level yet.
 1. **C2 closes beyond C1's midpoint**: above it in bullish, below it in bearish.
 2. **Sweep into a key level / PD array** on the higher timeframe: order block, FVG, IFVG, volume imbalance or opening gap (2.4), breaker, premium/discount extreme, S/R level or S&D zone (pending 1.12).
 3. **Sweep at a psychological level** [CONFIRMED]: within 0.1 × ATR(14) of a round number.
@@ -439,6 +463,18 @@ CRT, S/R and S&D use the **same entry mechanics**. Only the confirmation that th
   - *Booster ★:* a **rejection candle** on the confirmation TF: a pin bar (wick ≥ 2 × body, closing in the outer third of its range) or an engulfing candle.
   - RSI / MFI: boosters as in 1.8.
 
+**Built 2026-12-29 (Phase 3 step 4, `strategy/zone_model.py`):** an S/R or S&D setup = a lower-TF CISD
+(H4 -> M15, H1 -> M5, D1 -> H1) whose run went into a live zone that existed before the run started
+(S/R: valid, not broken; S&D: not broken, 1st or 2nd test). The run may poke past the outer edge by up to
+one zone height (a sweep ★); further = not a reaction at that zone. One setup per visit (price must
+trade fully clear of the zone before the next). Grade A (the CISD is the required confirmation); A+
+with **swing SMT** (changed 2026-12-29, your call: our run took the last confirmed swing before it, or
+the zone's outer edge, while a partner failed to take its own matching swing over the same candles;
+the other side for DXY) and full alignment. A touch without a CISD isn't listed. S&D wins when both fit. Stars:
+sweep at the zone, pin bar (wick ≥ 2 x body, close in the outer third) or engulfing, RSI / MFI, round
+number, killzone, 7-hour profile, midnight / 08:30 open. Sep–Dec 2026: 8 setups on EURUSD H4, 7 on
+NAS100 H4, 38 on XAUUSD H1 (H1 levels are many). M15 S&D refinement comes with entries (step 5).
+
 ### 3.3 Entry methods
 | Method | How | Role |
 |---|---|---|
@@ -446,6 +482,23 @@ CRT, S/R and S&D use the **same entry mechanics**. Only the confirmation that th
 | **Confirmation-close entry** | Market order when the confirmation candle closes | **Fallback**: if price doesn't retrace and RR is still ≥ 1:2 to TP1 |
 | **Aggressive entry** | Limit at the zone / C2 sweep area **before** confirmation | **Alert only** at first, since without confirmation it is grade B; Phase 4 decides whether it earns a place |
 | **Stop-order entry** [CONFIRMED to test, P2] | Stop order just beyond the confirmation candle's extreme, so price must keep moving your way to fill | **Backtest only** in Phase 4, compared against the other three |
+
+**Built 2026-12-29 (Phase 3 step 5, `strategy/plan.py`):** every A / A+ setup gets a plan. OTE leg on the
+confirmation TF from the protected swing's wick, tracked from the CISD candle; no leg (anchor broken
+first) = no signal. The signal fires when the leg is fixed (est. reading of 8.4 Y37), or when the setup
+is known if later. Entry = a limit at the confirmation move's FVG / VI / gap (start, CE or fill) or an
+order block's mean threshold inside 0.62–0.79, else 0.705; the confirmation close is recorded as the
+fallback with its RR. Stop = the leg's anchor ± 0.1 × ATR(14) of the confirmation TF, + spread on sells
+(spread points × point size, est.: forex 0.00001, JPY 0.001, gold and indices 0.01). S/R and S&D targets
+= the nearest untaken DOL or opposing zone edge beyond the entry, then the next; none = alert only.
+Runner = the next untaken DOL beyond TP2, else −2 (−1 large leg). TP1 under 2R = alert only. Stars added
+here: OTE confluence, candle EQ, displacement FVG, projection band, ADR reach, the sweep took a
+higher-order level, SOT; no liquidity beyond the entry = one star off. Fill, early / late and the time
+exit are recorded for review and Phase 4 only. Not built (Phase 4 comparisons): body stop (Y35),
+fractal-model targets (Y36), the TP1 cap on late entries (Y24), nested OTE re-entry, refined entry (7.5),
+aggressive and stop-order entries.
+Sep–Dec 2026: EURUSD H4 26 signals (7 more under 2R), NAS100 H4 11 (10 under 2R), XAUUSD H1 37 (28
+under 2R); median 3–4R to TP1; about 6 in 10 limits filled.
 
 ## 4. Stop loss, take profit and trade management — SIGNED OFF 2026-12-27
 
@@ -516,6 +569,23 @@ CRT, S/R and S&D use the **same entry mechanics**. Only the confirmation that th
 | Daily loss cap | −2% of the account |
 | Weekly loss cap | −5% of the account |
 - Risk per trade: 1% (from config). With 1% risk, two full losses = −2%, so the daily cap and the 2-losses rule line up.
+
+**Built 2026-12-29 (Phase 3 step 6, `strategy/filters.py`, `strategy/engine.py`):** filters turn a
+signal into an alert with the reason, in this order: Friday after 12:00 NY; a bank holiday of either
+currency of the pair in that currency's own time zone (USD = US federal + Good Friday; EUR = TARGET2 days;
+GBP = England bank holidays with weekend days moved; JPY = main national holidays without substitute
+days, est.); the news blackout (a hook: skipped until the Phase 5 calendar); the Asia rule; the
+dealing-range half; continuation blockers; one signal per setup (same side and protected swing: the best
+grade and stars stays). A continuation = the signal goes the same way as the structure TF's last BOS /
+CHoCH (est.). Blocker (c) counts only from the sweep, not the whole day (est.). Daily / weekly limits are
+counters (`Limits`) for the Phase 4 backtest. Intraday bias line (8.5 Y34), added the same day: once
+an H1 candle closes below yesterday's 50% (known at its close), that day's longs become alerts, unless a
+later H1 close goes back above (the latest close through counts, est.); mirror for shorts. A short that
+was an alert only for the bias (counter-trend / weekly against) is promoted when the line was lost
+downwards today and its TP2 reaches PDL (est.); it then goes through the grade, 2R and every filter.
+Mirror for longs and PDH.
+Sep–Dec 2026, with the bias line: EURUSD H4 26 → 7 signals, NAS100 H4 11 → 7, XAUUSD H1 37 → 30 (18 of
+them promoted counter-trend trades to PDL / PDH).
 
 ## 6. News-trading model (M4) — v2 SIGNED OFF 2026-12-27
 A short-hold **scalp in the direction of a clear news surprise**, built in Phase 5. It is a lower-priority model than M1–M3 and must prove itself on demo before it is used live (6.9).

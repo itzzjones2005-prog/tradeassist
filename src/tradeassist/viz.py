@@ -50,6 +50,7 @@ class Box:
     fill: bool = True               # False = lines only, no background
     width: float = 1.0
     label_below: bool = False       # True = label under the box's lower right corner
+    strip: int | None = None        # draw as a fixed-height band at the chart's bottom (row 0 = lowest); prices ignored
 
 
 @dataclass
@@ -66,7 +67,7 @@ def _t(ts: pd.Timestamp) -> int:
     return int(pd.Timestamp(ts).timestamp())
 
 
-def chart_html(df: pd.DataFrame, title: str, layers: list[Layer], notes: str = "") -> str:
+def chart_html(df: pd.DataFrame, title: str, layers: list[Layer], notes: str = "", bottom_margin: float = 0.1) -> str:
     candles = [{"time": _t(t), "open": r.open, "high": r.high, "low": r.low, "close": r.close}
                for t, r in df.iterrows()]
     lay = [{"name": l.name, "on": l.on,
@@ -107,6 +108,7 @@ const chart = LightweightCharts.createChart(document.getElementById('chart'), {{
 const series = chart.addCandlestickSeries({{ upColor:'#26a69a', downColor:'#ef5350', borderVisible:false,
   wickUpColor:'#26a69a', wickDownColor:'#ef5350', priceFormat: {{ type:'price', precision: {_precision(df)}, minMove: {10 ** -_precision(df)} }} }});
 series.setData(candles);
+series.priceScale().applyOptions({{ scaleMargins: {{ top: 0.1, bottom: {bottom_margin} }} }});
 // Zones are drawn on a transparent canvas laid over the chart, by candle position.
 const host = document.getElementById('chart');
 host.style.position = 'relative';
@@ -134,6 +136,13 @@ function drawBoxes() {{
     const xa = ts.logicalToCoordinate(b.a), xb = ts.logicalToCoordinate(b.b);
     if (xa === null || xb === null) return;
     const x1 = xa - half, x2 = xb + half;
+    if (b.strip !== null && b.strip !== undefined) {{     // a band in pixels at the bottom of the chart
+      const yb = h - 34 - b.strip * 16;      // clear of the TradingView logo
+      g.globalAlpha = 0.55; g.fillStyle = b.color; g.fillRect(x1, yb - 12, x2 - x1, 12);
+      if (b.label) {{ g.globalAlpha = 1; g.fillStyle = '#212121'; g.font = 'bold 10px sans-serif';
+        g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(b.label, 4, yb - 6); }}
+      return;
+    }}
     const y1 = series.priceToCoordinate(b.top), y2 = series.priceToCoordinate(b.bottom);
     if (x1 === null || x2 === null || y1 === null || y2 === null) return;
     if (b.fill !== false) {{ g.globalAlpha = 0.16; g.fillStyle = b.color; g.fillRect(x1, y1, x2 - x1, y2 - y1); }}
@@ -181,7 +190,7 @@ def _box(df: pd.DataFrame, b: Box) -> dict | None:
     if i >= len(df) or j < i:
         return None
     return {"a": i, "b": j, "top": b.top, "bottom": b.bottom, "mid": b.mid, "color": b.color, "dashed": b.dashed,
-            "label": b.label, "fill": b.fill, "width": b.width, "below": b.label_below}
+            "label": b.label, "fill": b.fill, "width": b.width, "below": b.label_below, "strip": b.strip}
 
 
 def _precision(df: pd.DataFrame) -> int:

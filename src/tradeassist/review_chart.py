@@ -688,13 +688,216 @@ AMD_NOTES = ("<b>AMD</b>: grey box = <b>accumulation</b> (a consolidation of at 
              "Asia rule allows signals. The consolidation rule uses 1.5 x the swing size unit (ATR-based, spec 7.3).")
 
 
+BIAS_COLOURS = {1: "#26a69a", -1: "#ef5350", 0: "#bdbdbd"}
+STATE_COLOURS = {"full alignment": None, "weekly neutral": None, "weekly against": "#fb8c00",
+                 "counter-trend": "#fb8c00", "waiting for H4": "#bdbdbd", "no context": "#bdbdbd"}
+
+
+def bias_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
+    from .strategy import bias as biasm
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    load = lambda name, days: store.load(symbol, Timeframe.parse(name), start=a - pd.Timedelta(days=days), end=b)
+    view = df[(df.index >= a) & (df.index < b)]
+    bz = biasm.htf_bias(view.index, load("W1", 900), load("D1", 250), load("H4", 60))
+    step = pd.Timedelta(minutes=tf.minutes)
+    boxes, rows = [], []
+    side = {1: "bull", -1: "bear", 0: "neutral"}
+
+    def runs(values):
+        key = (values != values.shift()).cumsum()
+        for _, g in values.groupby(key, sort=False):
+            yield g.index[0], g.index[-1], g.iloc[0]
+
+    for row, col in ((1, "h4"), (2, "d1"), (3, "w1")):
+        for s0, s1, v in runs(bz[col]):
+            boxes.append(Box(s0, s1, 0, 0, BIAS_COLOURS[int(v)], strip=row, label=col.upper()))
+    for s0, s1, st in runs(bz.state):
+        d = int(bz.direction.at[s0])
+        colr = STATE_COLOURS[st] or BIAS_COLOURS[d]
+        boxes.append(Box(s0, s1, 0, 0, colr, strip=0, label="bias"))
+        r = bz.loc[s0]
+        rows.append({"from (UTC)": fmt(s0), "to (UTC)": fmt(s1 + step), "state": st, "trade side": side[d],
+                     "W1": f"{side[int(r.w1)]} ({r.w1_source})" if r.w1 else "neutral",
+                     "D1": f"{side[int(r.d1)]} ({r.d1_source})" if r.d1 else "neutral",
+                     "H4": f"{side[int(r.h4)]} ({r.h4_source})" if r.h4 else "neutral"})
+    return [Layer("Bias strips (bottom: bias, H4, D1, W1)", [], rows, True, boxes)]
+
+
+BIAS_NOTES = ("<b>Strips at the bottom</b>, known only once each timeframe's candle has closed: <b>W1 / D1 / H4</b> "
+              "green = bullish, red = bearish, grey = neutral. Each timeframe's direction = its most recent "
+              "<b>active CRT</b> (not failed, TP2 not reached), else its last <b>BOS / CHoCH</b> while it holds (a body close "
+              "back beyond the swing the break came from cancels it), else neutral. An H4 CRT against D1 only flips H4 once "
+              "an H4 BOS / CHoCH confirms it (until then it's a pullback). <b>bias</b> = the combination: "
+              "green / red = signals allowed that way (full alignment, or W1 neutral); <b>orange</b> = alert only (W1 against "
+              "D1 and H4, or H4 against D1: shown with entries for you to judge); grey = no trade (D1 neutral = no context, "
+              "or H4 neutral = waiting). The table lists every change and what set each timeframe.")
+
+
+def setup_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
+    from .strategy import crt_model as cm
+    from .strategy import zone_model as zm
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    inp = cm.Inputs.load(store, symbol, tf.value, a, b)
+    amd = tf.minutes < 60
+    sigs, tab = (cm.amd_setups if amd else cm.crt_setups)(inp, a, b)
+    ztab = pd.DataFrame()
+    if not amd:
+        zs, ztab = zm.zone_setups(inp, a, b, zm._load_ltf_partners(store, inp, a, b))
+        sigs = sorted(sigs + zs, key=lambda x: x.known_at)
+    step = pd.Timedelta(minutes=tf.minutes)
+    short = {"CRT": "", "C3 closure": "C3 ", "AMD": "", "S/R": "S/R ", "S&D": "S&D "}
+
+    def bar(s):
+        """The chart candle the setup's last candle sits in (zone setups confirm on the lower TF)."""
+        lstep = pd.Timedelta(minutes=Timeframe.parse(s.confirm_tf).minutes)
+        x = s.known_at - (lstep if s.model in ("S/R", "S&D") else step)
+        return df.index[max(int(df.index.searchsorted(x, side="right")) - 1, 0)]
+    good, zgood, alerts, weak, rows = [], [], [], [], []
+    by_time = {}
+    for s in sigs:
+        up = s.side > 0
+        t = bar(s)                                # marker on the formation's last candle
+        if s.alert_only and s.grade < cm.Grade.A:
+            weak.append(Marker(t, "belowBar" if up else "aboveBar", "#9e9e9e", "circle", "B"))
+        elif s.alert_only:
+            alerts.append(Marker(t, "belowBar" if up else "aboveBar", "#fb8c00",
+                                 "arrowUp" if up else "arrowDown", short[s.model] + s.label))
+        else:
+            (zgood if s.model in ("S/R", "S&D") else good).append(
+                Marker(t, "belowBar" if up else "aboveBar", "#00897b" if up else "#d81b60",
+                       "arrowUp" if up else "arrowDown", short[s.model] + s.label))
+            by_time[s.known_at] = s
+        rows.append({"known (UTC)": fmt(s.known_at), "model": s.model, "side": "buy" if up else "sell",
+                     "grade": s.label, "result": ("alert: " + s.alert_reason) if s.alert_only else "SETUP",
+                     "TP1": s.tp1, "TP2": s.tp2, "stars": "; ".join(s.stars), "warnings": "; ".join(s.warnings),
+                     "reasons": " | ".join(s.reasons)})
+    rows = rows[::-1]                             # newest first
+    layers = [Layer("CRT / AMD setups (A / A+, in the bias)", good,
+                    [r for r in rows if r["result"] == "SETUP" and r["model"] not in ("S/R", "S&D")], True),
+              Layer("S/R and S&D setups (A / A+, in the bias)", zgood,
+                    [r for r in rows if r["result"] == "SETUP" and r["model"] in ("S/R", "S&D")], bool(zgood)),
+              Layer("Alerts (counter-trend, weekly against, against the 7-hour profile)", alerts,
+                    [r for r in rows if r["result"].startswith("alert") and not r["grade"].startswith("B")], False),
+              Layer("Grade B (no CISD in time: alert only)", weak, [r for r in rows if r["grade"].startswith("B")], False)]
+    boxes = []
+    last = by_time[max(by_time)] if by_time else None
+    if last is not None and last.model in ("S/R", "S&D") and len(ztab):
+        r = ztab[(ztab["known (UTC)"] == last.known_at) & (ztab.result == "setup")].iloc[-1]
+        t0, t1 = r["run start"] - 12 * step, last.known_at + 12 * step
+        if last.model == "S/R":                  # one line at the outer edge, as you draw S/R
+            lvl = r["zone bottom"] if last.side > 0 else r["zone top"]
+            boxes.append(Box(t0, t1, lvl, lvl, "#5e35b1", fill=False, width=1.5, label="S/R"))
+        else:
+            boxes.append(Box(t0, t1, r["zone top"], r["zone bottom"], "#00897b" if last.side > 0 else "#d81b60",
+                             label="demand" if last.side > 0 else "supply", label_below=True))
+    elif last is not None and len(tab):
+        t = last.known_at
+        r = tab[tab["known (UTC)"] == t].iloc[-1]
+        end = r["failed"] if pd.notna(r["failed"]) else (r["TP2 hit"] if pd.notna(r["TP2 hit"]) else df.index[-1])
+        end = max(end, t + 6 * step)
+        s0 = r["range_start"] if amd else r["c1_time"]
+        if amd:
+            boxes.append(Box(r["range_start"], r["range_end"], r["range_high"], r["range_low"], "#78909c",
+                             label="Accumulation", label_below=True))
+        boxes += [Box(s0, end, r["protected"], r["protected"], "#e53935", fill=False, dashed=True, label="protected"),
+                  Box(s0, end, r["TP1"], r["TP1"], "#616161", fill=False, label="TP1"),
+                  Box(s0, end, r["TP2"], r["TP2"], "#616161", fill=False, label="TP2")]
+    layers.append(Layer("Most recent setup: its zone, or protected swing / TP1 / TP2", [], [], True, boxes))
+    return _clip(layers, a, b)
+
+
+SETUP_NOTES = ("<b>Setups</b> (green / red arrows) = CRT, C3-closure or AMD formations, and <b>S/R</b> / <b>S&D</b> "
+               "zone reactions (a lower-timeframe CISD whose run went into a live zone: grade A, A+ with SMT and full "
+               "alignment; stars for a sweep at the zone, a rejection candle, RSI / MFI, round number, time) in the "
+               "bias direction. CRTs are graded "
+               "<b>B</b> (valid CRT, no conflict), <b>A</b> (+ a lower-timeframe CISD in time) or <b>A+</b> (+ SMT and full "
+               "W1-D1-H4 alignment); stars rank them inside a grade (the table lists each one). Only A and A+ count. "
+               "<b>Alerts</b> (orange, off by default): counter-trend, weekly against (your call: check the entries "
+               "yourself) or against today's 7-hour profile in New York. <b>Grade B</b> (grey dots, off): no CISD in time. "
+               "Lines: the most recent setup's protected swing (red dashed), TP1 and TP2. Entries, stops, the 2R check "
+               "and the filters come in steps 5 and 6; the table's 'no key level' warning stays until Phase 4 decides "
+               "whether a key level is required (7.2). The arrow sits on the formation's last candle; the setup is known "
+               "when that candle closes.")
+
+
+
+def signal_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
+    from .strategy import crt_model as cm
+    from .strategy import plan as pl
+    from .strategy import zone_model as zm
+    fmt = lambda t: "" if t is None or pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    num = lambda x: "" if x is None else round(float(x), 5)
+    from .strategy import engine
+    sigs = engine.signals(store, symbol, tf.value, a, b)
+    short = {"CRT": "CRT", "C3 closure": "C3", "AMD": "AMD", "S/R": "S/R", "S&D": "S&D"}
+    pos = lambda t: df.index[max(int(df.index.searchsorted(t, side="right")) - 1, 0)]
+    good, alerts, filtered, rows = [], [], [], []
+    for x in sigs:
+        up = x.side > 0
+        rr = "" if x.rr_tp1 is None else f" {x.rr_tp1:.1f}R"
+        text = f"{short[x.model]} {x.grade}" + (f" {len(x.stars)}★" if x.stars else "") + rr
+        p = x.plan
+        filt = x.alert_only and (x.alert_reason in p.get("filters", []) or x.alert_reason.startswith("duplicate"))
+        mk = Marker(pos(x.known_at), "belowBar" if up else "aboveBar",
+                    "#8e24aa" if filt else "#fb8c00" if x.alert_only else ("#00897b" if up else "#d81b60"),
+                    "arrowUp" if up else "arrowDown", text)
+        (filtered if filt else alerts if x.alert_only else good).append(mk)
+        rows.append({"signal (UTC)": fmt(x.known_at), "model": x.model, "side": "buy" if up else "sell",
+                     "grade": x.label, "result": ("alert: " + x.alert_reason) if x.alert_only else "SIGNAL",
+                     "filters": "; ".join(p.get("filters", [])),
+                     "entry": num(x.entry), "entry type": x.entry_type, "stop": num(x.stop), "TP1": num(x.tp1),
+                     "TP2": num(x.tp2), "runner": num(x.runner), "RR to TP1": "" if x.rr_tp1 is None else round(x.rr_tp1, 2),
+                     "filled": fmt(p.get("filled_at")), "timing": p.get("timing", ""), "time exit": fmt(p.get("time_exit")),
+                     "fallback (close) RR": "" if p.get("fallback_rr") is None else round(p["fallback_rr"], 2),
+                     "stars": "; ".join(x.stars), "warnings": "; ".join(x.warnings), "reasons": " | ".join(x.reasons),
+                     "_f": filt})
+    rows = rows[::-1]
+    layers = [Layer("Signals (A / A+, 2R or more, in the bias)", good, [r for r in rows if r["result"] == "SIGNAL"], True),
+              Layer("Filtered out (Friday PM, holiday, Asia rule, dealing-range half, continuation blocker, duplicate)",
+                    filtered, [r for r in rows if r["result"] != "SIGNAL" and r["_f"]], False),
+              Layer("Alerts with a plan (under 2R, counter-trend, weekly against, against the profile)", alerts,
+                    [r for r in rows if r["result"] != "SIGNAL" and not r["_f"]], False)]
+    for l in layers:
+        for r in l.rows:
+            r.pop("_f", None)
+    boxes = []
+    live = [x for x in sigs if not x.alert_only]
+    if live:
+        x = live[-1]
+        step = pd.Timedelta(minutes=tf.minutes)
+        t0, t1 = x.known_at, max(x.plan.get("time_exit") or x.known_at, x.known_at) + 8 * step
+        for lab, price, colr, dash in (("entry", x.entry, "#1e88e5", False), ("stop", x.stop, "#e53935", True),
+                                        ("TP1", x.tp1, "#43a047", False), ("TP2", x.tp2, "#43a047", False),
+                                        ("runner", x.runner, "#9e9e9e", True)):
+            if price is not None:
+                boxes.append(Box(t0, t1, price, price, colr, fill=False, dashed=dash, label=lab))
+    layers.append(Layer("Most recent signal: entry, stop, TP1, TP2, runner", [], [], True, boxes))
+    return _clip(layers, a, b)
+
+
+SIGNAL_NOTES = ("<b>Signals</b> = graded setups (A / A+, in the bias) with a full plan and TP1 at least 2R: the arrow sits on "
+                "the candle when the signal fires (the OTE leg is fixed: the retrace has started). The label shows the "
+                "model, grade, number of stars (listed in the table) and RR to TP1. <b>Entry</b> = a limit at a PD array of the confirmation move inside "
+                "0.62-0.79 (its FVG / gap at start, CE or fill, or an order block's mean threshold), else at 0.705. "
+                "<b>Stop</b> = beyond the protected swing by 0.1 x ATR(14) of the confirmation timeframe (+ spread on "
+                "sells). <b>Targets</b>: CRT / C3 / AMD keep theirs; S/R and S&D take the nearest untaken draw on "
+                "liquidity or opposing zone, then the next. <b>Runner</b> = the next untaken DOL beyond TP2, else the -2 "
+                "projection (-1 for a large leg). Lines: the most recent signal's entry (blue), stop (red dashed), TP1 / "
+                "TP2 (green), runner (grey dashed). The table's 'filled', 'timing' and 'time exit' columns look ahead: "
+                "they are for your review and the Phase 4 backtest, never used by the signal itself. Alerts (orange, off) "
+                "include setups under 2R. <b>Filtered out</b> (purple, off) = signals that a step 6 filter stopped: "
+                "Friday after 12:00 NY, a bank holiday of the pair, the Asia rule, the wrong half of the dealing range, "
+                "a continuation blocker, or a duplicate of a better signal on the same setup; the 'filters' column "
+                "says which.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("symbol")
     ap.add_argument("timeframe")
     ap.add_argument("start", help="first day shown, e.g. 2026-11-02")
     ap.add_argument("end", help="day after the last day shown, e.g. 2026-11-07")
-    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity", "sessions", "crt", "amd"], default="swings", help="what to mark up")
+    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity", "sessions", "crt", "amd", "bias", "setups", "signals"], default="swings", help="what to mark up")
     args = ap.parse_args(argv)
     tf = Timeframe.parse(args.timeframe)
     s = load_settings()
@@ -715,6 +918,12 @@ def main(argv=None) -> int:
                                "liquidity levels")
     elif args.show == "crt":
         layers, notes, what = crt_layers(df[df.index < b], a, b, args.symbol, store, tf), CRT_NOTES, "CRT"
+    elif args.show == "bias":
+        layers, notes, what = bias_layers(df[df.index < b], a, b, args.symbol, store, tf), BIAS_NOTES, "higher-timeframe bias"
+    elif args.show == "setups":
+        layers, notes, what = setup_layers(df[df.index < b], a, b, args.symbol, store, tf), SETUP_NOTES, "graded setups"
+    elif args.show == "signals":
+        layers, notes, what = signal_layers(df[df.index < b], a, b, args.symbol, store, tf), SIGNAL_NOTES, "signals with trade plans"
     elif args.show == "amd":
         layers, notes, what = amd_layers(df[df.index < b], a, b, args.symbol, store, tf), AMD_NOTES, "AMD and London reversals"
     elif args.show == "sessions":
@@ -734,7 +943,8 @@ def main(argv=None) -> int:
                  "before that candle closes.")
     suffix = "" if args.show == "swings" else f"_{args.show}"
     out = ROOT / "data" / "charts" / f"{args.symbol}_{tf.value}_{a:%Y-%m-%d}_{b:%Y-%m-%d}{suffix}.html"
-    save(chart_html(view, f"{args.symbol} {tf.value}: {what}, {a:%d %b} - {b:%d %b %Y}", layers, notes), out)
+    save(chart_html(view, f"{args.symbol} {tf.value}: {what}, {a:%d %b} - {b:%d %b %Y}", layers, notes,
+                    bottom_margin=0.3 if args.show == "bias" else 0.1), out)
     print(out)
     return 0
 
