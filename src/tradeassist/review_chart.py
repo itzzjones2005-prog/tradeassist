@@ -15,6 +15,7 @@ only the window is shown.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import sys
 
 import numpy as np
@@ -483,26 +484,38 @@ def session_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: s
                      "invalidated": fmt(r.invalidated_at)})
     layers.append(Layer("Daily profile (arrow at 08:00, dashed = New York must hold)", marks, rows, True, boxes))
 
-    # OTE legs from each structure break (the move's origin swing to its extreme)
+    # OTE: one fib, on the most recent leg (older, used legs are taken off the chart; listed in the table)
     st = market_structure(df)
     br = st.breaks[(st.breaks.known_at >= a) & (st.breaks.known_at < b)]
-    boxes, rows = [], []
+    legs = []
     for r in br.itertuples():
-        ap = int(df.index.get_indexer([r.origin_time])[0])
-        leg = ses.ote_leg(df, ap, r.direction)
-        if leg is None or leg["fixed_at"] >= b:
-            continue
+        leg = ses.ote_leg(df, int(df.index.get_indexer([r.origin_time])[0]), r.direction)
+        if leg is not None and leg["fixed_at"] < b:
+            legs.append(leg)
+    legs.sort(key=lambda x: x["fixed_at"])
+    boxes, marks, rows = [], [], []
+    for leg in legs:
         lv = leg["levels"]
-        end = leg["ended_at"] if pd.notna(leg["ended_at"]) else last
-        end = min(end, df.index[min(leg["fixed_pos"] + 60, len(df) - 1)])
-        color = "#00897b" if r.direction > 0 else "#d81b60"
-        boxes.append(Box(leg["fixed_at"], end, max(lv[0.62], lv[0.79]), min(lv[0.62], lv[0.79]), color, mid=lv[0.705]))
-        boxes.append(Box(leg["fixed_at"], end, lv[0.5], lv[0.5], "#757575", dashed=True))
-        rows.append({"leg": "bull" if r.direction > 0 else "bear", "from (UTC)": fmt(leg["anchor_time"]),
-                     "anchor": leg["anchor"], "extreme": leg["extreme"], "fixed": fmt(leg["fixed_at"]),
-                     "0.705": round(lv[0.705], 5), "zone reached": fmt(leg["zone_at"]),
+        rows.append({"leg": "bull" if leg["direction"] > 0 else "bear", "anchor (UTC)": fmt(leg["anchor_time"]),
+                     "anchor": leg["anchor"], "extreme (UTC)": fmt(leg["extreme_time"]), "extreme": leg["extreme"],
+                     "fixed": fmt(leg["fixed_at"]), "0.705": round(lv[0.705], 5), "zone reached": fmt(leg["zone_at"]),
                      "0.705 reached": fmt(leg["ote_705_at"]), "ended": fmt(leg["ended_at"]), "why": leg["end_reason"]})
-    layers.append(Layer("OTE zones (0.62-0.79, middle line 0.705; grey = 0.5)", [], rows, False, boxes))
+    if legs:
+        leg = legs[-1]
+        lv = leg["levels"]
+        xp = int(df.index.get_indexer([leg["extreme_time"]])[0])
+        end = leg["ended_at"] if pd.notna(leg["ended_at"]) else last
+        end = max(end, df.index[min(xp + 20, len(df) - 1)])
+        style = {1.0: ("#9e9e9e", 1), 0.79: ("#212121", 1.5), 0.705: ("#f9a825", 1.5), 0.62: ("#212121", 1.5),
+                 0.5: ("#9e9e9e", 1), 0.0: ("#9e9e9e", 1)}
+        for ratio, (color, width) in style.items():
+            start = leg["anchor_time"] if ratio == 1.0 else leg["extreme_time"]
+            boxes.append(Box(start, end, lv[ratio], lv[ratio], color, fill=False, width=width,
+                             label=f"{ratio:g}".lstrip("0") if ratio not in (0.0, 1.0) else f"{ratio:g}"))
+        up = leg["direction"] > 0
+        marks += [Marker(leg["anchor_time"], "belowBar" if up else "aboveBar", "#e53935", "circle", ""),
+                  Marker(leg["extreme_time"], "aboveBar" if up else "belowBar", "#e53935", "circle", "")]
+    layers.append(Layer("OTE fib (most recent leg; red dots = the swings it is drawn from)", marks, rows, True, boxes))
 
     # dealing range from the higher timeframe's swings
     htf = Timeframe.parse("H4" if tf.minutes < 240 else "D1")
@@ -528,8 +541,7 @@ def session_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: s
              "first H1 close below": fmt(r.first_close_below)} for d, r in bl.iterrows()]
     layers.append(Layer("Yesterday's 50% (bias line)", [], rows, True, boxes))
     for ly in layers:                      # keep everything inside the week shown
-        ly.boxes = [Box(max(x.start, a), x.end, x.top, x.bottom, x.color, x.mid, x.dashed)
-                    for x in ly.boxes if x.end > a and x.start < b]
+        ly.boxes = [dataclasses.replace(x, start=max(x.start, a)) for x in ly.boxes if x.end > a and x.start < b]
         ly.markers = [m for m in ly.markers if a <= m.time < b]
     return layers
 
@@ -541,7 +553,8 @@ SESSION_NOTES = ("All times of day are New York time; candles are Deriv's. <b>Ki
                  "<b>Daily profile</b> arrow at 08:00 (tick <i>7-hour candles</i> to see them): "
                  "18R / 01R = 18:00 or 01:00 reversal, NY should continue; the dashed pink line is the 01:00 candle's "
                  "50% that New York must hold. 08R is labelled after the fact (15:00). <b>OTE</b>: after each structure "
-                 "break, the 0.62-0.79 retrace of the move (middle line 0.705, grey dashed 0.5). <b>Purple line</b>: "
+                 "break; only the most recent leg is drawn, as a plain fib (grey 1 / 0.5 / 0, black 0.62 and 0.79, orange "
+                 "0.705), from the two swings marked with red dots. Earlier legs are listed in the table. <b>Purple line</b>: "
                  "yesterday's 50%; the table shows the first H1 close above / below it. Busier layers start unticked. "
                  "No ATR is used in this step.")
 

@@ -46,6 +46,9 @@ class Box:
     color: str
     mid: float | None = None
     dashed: bool = False
+    label: str | None = None        # text at the right end (fib levels)
+    fill: bool = True               # False = lines only, no background
+    width: float = 1.0
 
 
 @dataclass
@@ -132,9 +135,12 @@ function drawBoxes() {{
     const x1 = xa - half, x2 = xb + half;
     const y1 = series.priceToCoordinate(b.top), y2 = series.priceToCoordinate(b.bottom);
     if (x1 === null || x2 === null || y1 === null || y2 === null) return;
-    g.globalAlpha = 0.16; g.fillStyle = b.color; g.fillRect(x1, y1, x2 - x1, y2 - y1);
-    g.globalAlpha = 0.9; g.strokeStyle = b.color; g.lineWidth = 1; g.setLineDash(b.dashed ? [5, 3] : []);
-    g.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    if (b.fill !== false) {{ g.globalAlpha = 0.16; g.fillStyle = b.color; g.fillRect(x1, y1, x2 - x1, y2 - y1); }}
+    g.globalAlpha = 0.9; g.strokeStyle = b.color; g.lineWidth = b.width || 1; g.setLineDash(b.dashed ? [5, 3] : []);
+    if (b.top === b.bottom) {{ g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y1); g.stroke(); }}
+    else g.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    if (b.label) {{ g.globalAlpha = 1; g.fillStyle = b.color; g.font = '11px sans-serif'; g.textBaseline = 'middle';
+      g.textAlign = 'right'; g.fillText(b.label, x2 - 2, y1 - 6); g.textAlign = 'left'; }}
     if (b.mid !== null) {{
       const ym = series.priceToCoordinate(b.mid);
       g.globalAlpha = 0.7; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x1, ym); g.lineTo(x2, ym); g.stroke();
@@ -169,7 +175,8 @@ def _box(df: pd.DataFrame, b: Box) -> dict | None:
     j = int(df.index.searchsorted(b.end, side="right")) - 1
     if i >= len(df) or j < i:
         return None
-    return {"a": i, "b": j, "top": b.top, "bottom": b.bottom, "mid": b.mid, "color": b.color, "dashed": b.dashed}
+    return {"a": i, "b": j, "top": b.top, "bottom": b.bottom, "mid": b.mid, "color": b.color, "dashed": b.dashed,
+            "label": b.label, "fill": b.fill, "width": b.width}
 
 
 def _precision(df: pd.DataFrame) -> int:
