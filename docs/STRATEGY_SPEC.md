@@ -468,8 +468,9 @@ CRT, S/R and S&D use the **same entry mechanics**. Only the confirmation that th
 (S/R: valid, not broken; S&D: not broken, 1st or 2nd test). The run may poke past the outer edge by up to
 one zone height (a sweep ★); further = not a reaction at that zone. One setup per visit (price must
 trade fully clear of the zone before the next). Grade A (the CISD is the required confirmation); A+
-with SMT (est.: the partner held its own extreme of the 30 confirmation candles before the run while
-we took ours) and full alignment. A touch without a CISD isn't listed. S&D wins when both fit. Stars:
+with **swing SMT** (changed 2026-12-29, your call: our run took the last confirmed swing before it, or
+the zone's outer edge, while a partner failed to take its own matching swing over the same candles;
+the other side for DXY) and full alignment. A touch without a CISD isn't listed. S&D wins when both fit. Stars:
 sweep at the zone, pin bar (wick ≥ 2 x body, close in the outer third) or engulfing, RSI / MFI, round
 number, killzone, 7-hour profile, midnight / 08:30 open. Sep–Dec 2026: 8 setups on EURUSD H4, 7 on
 NAS100 H4, 38 on XAUUSD H1 (H1 levels are many). M15 S&D refinement comes with entries (step 5).

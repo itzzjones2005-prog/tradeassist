@@ -11,9 +11,9 @@ height (a sweep of it); further than that, it isn't a reaction at that zone.
 * When an S&D zone and an S/R zone both fit, the setup is M3 (S&D) and the S/R level is listed in the
   reasons.
 * Bias gate as for CRT (step 3): setup, alert or skipped.
-* Grade (3.2): the CISD is the required confirmation, so a setup is **A**; **A+** with SMT (the partner
-  didn't take its own low / high of the 30 confirmation candles before the run while we did) and full
-  W1-D1-H4 alignment. A touch without a CISD is not listed (it would be grade B).
+* Grade (3.2): the CISD is the required confirmation, so a setup is **A**; **A+** with swing SMT (our run
+  took the last confirmed swing before it, or the zone's outer edge, while a partner failed to take its
+  own matching swing over the same candles) and full W1-D1-H4 alignment. A touch without a CISD is not listed (it would be grade B).
 * Stars: sweep at the zone (the run went past the outer edge and closed back) · rejection candle in the
   run on the confirmation TF (pin bar: wick ≥ 2 x body and close in the outer third; or engulfing) ·
   RSI / MFI (1.8) · round number at the run's extreme · killzone, 7-hour profile, midnight / 08:30 open.
@@ -37,11 +37,11 @@ from ..primitives.indicators import mfi as _mfi
 from ..primitives.indicators import rsi as _rsi
 from ..primitives.liquidity import near_round
 from ..primitives.structure import cisd as find_cisd
+from ..primitives.swings import fractals
 from . import bias as biasm
 from .crt_model import SIDE, Inputs, _bias_gate, _rsi_mfi, ltf_name, time_stars
 from .signal import EngineSettings, Grade, Signal
 
-SMT_LOOKBACK = 30          # confirmation candles before the run (as for RSI divergence, 1.8)
 
 
 def rejection(ltf: pd.DataFrame, d: int, a: pd.Timestamp, b: pd.Timestamp) -> str:
@@ -62,27 +62,43 @@ def rejection(ltf: pd.DataFrame, d: int, a: pd.Timestamp, b: pd.Timestamp) -> st
     return ""
 
 
+def last_swing(fr: pd.DataFrame, kind: str, before: pd.Timestamp) -> float | None:
+    """Price of the last raw 2-candle fractal of `kind` that was confirmed before `before`."""
+    k = fr[(fr.kind == kind) & (fr.known_at < before)]
+    return float(k.price.iloc[-1]) if len(k) else None
+
+
 def smt_run(ltf: pd.DataFrame, parts: dict[str, pd.DataFrame], symbol: str, d: int, run_start: pd.Timestamp,
-            end: pd.Timestamp) -> list[str]:
-    """Partners that held their own extreme of the SMT_LOOKBACK candles before the run while we took ours."""
-    prior = ltf[ltf.index < run_start].iloc[-SMT_LOOKBACK:]
+            end: pd.Timestamp, zone_edge: float | None = None, frs: dict | None = None) -> list[str]:
+    """Swing SMT at a zone (your call 2026-12-29). Our run must take real liquidity: the last confirmed
+    swing low before the run (high for sells), or the zone's outer edge. A partner diverges when, over
+    the same candles, it fails to take its own last confirmed swing on the matching side (the other side
+    for an inverse partner such as DXY). `frs` caches fractals per frame name ('' = ours)."""
+    frs = {} if frs is None else frs
+    get = lambda name, df: frs.setdefault(name, fractals(df, 2, 2))
     run = ltf[(ltf.index >= run_start) & (ltf.index <= end)]
-    if prior.empty or run.empty:
+    if run.empty:
         return []
-    took = (run.low.min() < prior.low.min()) if d == 1 else (run.high.max() > prior.high.max())
-    if not took:
+    side = "low" if d == 1 else "high"
+    ours = last_swing(get("", ltf), side, run_start)
+    ext = run.low.min() if d == 1 else run.high.max()
+    beyond = lambda lvl: lvl is not None and ((ext < lvl) if d == 1 else (ext > lvl))
+    if not (beyond(ours) or beyond(zone_edge)):
         return []
     out = []
     for name, inverse in crtm.PARTNERS.get(symbol.upper(), []):
         p = parts.get(name)
         if p is None or p.empty:
             continue
-        pp, pr = p.reindex(prior.index).dropna(), p.reindex(run.index).dropna()
-        if pp.empty or pr.empty:
+        pr = p[(p.index >= run_start) & (p.index <= end)]
+        if pr.empty:
             continue
-        low_side = (d == 1) != inverse            # which extreme the partner should have taken
-        held = (pr.low.min() >= pp.low.min()) if low_side else (pr.high.max() <= pp.high.max())
-        if held:
+        pside = side if not inverse else ("high" if side == "low" else "low")
+        lvl = last_swing(get(name, p), pside, run_start)
+        if lvl is None:
+            continue
+        took = (pr.low.min() < lvl) if pside == "low" else (pr.high.max() > lvl)
+        if not took:
             out.append(name)
     return out
 
@@ -122,6 +138,7 @@ def zone_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp, ltf_partner
     zhi, zlo, zidx = df.high.to_numpy(float), df.low.to_numpy(float), df.index
     parts = ltf_partners or {}
     cache: dict = {}
+    frs: dict = {}                  # fractals per frame, for the swing SMT
 
     def states(at):
         if at not in cache:
@@ -181,7 +198,7 @@ def zone_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp, ltf_partner
         if not keep:
             rows.append({**base, "result": f"skipped: {why}"})
             continue
-        smt_with = smt_run(ltf, parts, sym, d, c.run_start, c.known_at)
+        smt_with = smt_run(ltf, parts, sym, d, c.run_start, c.known_at, bot if d == 1 else top, frs)
         grade = Grade.A_PLUS if smt_with and b.state == "full alignment" else Grade.A
         reasons = [f"{model}: {desc}", f"bias: {b.state} (W1 {b.w1:+d}, D1 {b.d1:+d}, H4 {b.h4:+d})",
                    f"{ltf_name(inp)} CISD at {c.known_at:%a %d %b %H:%M} (level {c.level:g}, run extreme {c.extreme:g})"]

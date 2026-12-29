@@ -21,14 +21,29 @@ def test_rejection_pin_bar_and_engulfing():
     assert Z.rejection(eng, -1, eng.index[0], eng.index[-1]) == ""
 
 
-def test_smt_run_positive_partner():
-    ours = bars([(1.0, 1.01, 0.99, 1.0)] * 30 + [(1.0, 1.0, 0.98, 0.99)])     # we take the low
-    held = ours.copy()
-    held.iloc[-1] = [1.0, 1.0, 0.995, 0.999, 100, 1]                          # partner doesn't
-    took = ours.copy()
+SWING = [(1.0, 1.01, 1.000, 1.005), (1.0, 1.01, 0.998, 1.005), (1.0, 1.01, 0.990, 1.005),   # 2: swing low 0.990
+         (1.0, 1.01, 0.997, 1.005), (1.0, 1.01, 0.999, 1.005), (1.0, 1.01, 1.000, 1.005)]
+
+
+def test_swing_smt():
+    ours = bars(SWING + [(1.0, 1.0, 0.985, 0.99)])          # our run takes the 0.990 swing low
     start = ours.index[-1]
+    held = bars(SWING + [(1.0, 1.0, 0.993, 0.995)])         # partner stays above its swing low
+    took = bars(SWING + [(1.0, 1.0, 0.980, 0.985)])
     assert Z.smt_run(ours, {"GBPUSD": held}, "EURUSD", 1, start, start) == ["GBPUSD"]
     assert Z.smt_run(ours, {"GBPUSD": took}, "EURUSD", 1, start, start) == []
+    # inverse partner (DXY): it should have taken its swing HIGH; failing to = SMT
+    dxy_held = bars([(1.0, 1.0 + 0.01 * (k == 2), 0.99, 1.0) for k in range(6)] + [(1.0, 1.005, 0.99, 1.0)])
+    assert Z.smt_run(ours, {"DXY": dxy_held}, "EURUSD", 1, start, start) == ["DXY"]
+
+
+def test_no_smt_without_taking_liquidity():
+    ours = bars(SWING + [(1.0, 1.0, 0.993, 0.995)])         # our run stays above our swing low
+    start = ours.index[-1]
+    held = bars(SWING + [(1.0, 1.0, 0.995, 0.996)])
+    assert Z.smt_run(ours, {"GBPUSD": held}, "EURUSD", 1, start, start) == []
+    # ...unless it swept the zone's outer edge
+    assert Z.smt_run(ours, {"GBPUSD": held}, "EURUSD", 1, start, start, zone_edge=0.994) == ["GBPUSD"]
 
 
 @pytest.fixture(scope="module")
