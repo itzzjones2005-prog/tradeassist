@@ -145,6 +145,30 @@ def _rsi_mfi(ltf: pd.DataFrame, rsi: pd.Series, mfi: pd.Series, d: int, start, e
     return out[0], out[1]
 
 
+def time_stars(sym: str, ct: pd.Timestamp, price: float, d: int, profiles: pd.DataFrame,
+               opens: pd.DataFrame) -> tuple[list[str], str]:
+    """Killzone (7.11), 7-hour profile (7.10) and time-level open (8.3) stars at the confirmation moment
+    `ct` and price. Returns (stars, alert reason): a New York setup against an active profile = alert."""
+    stars, why = [], ""
+    kz = ses.killzones(pd.DatetimeIndex([ct]), sym).killzone.iloc[0]
+    if kz:
+        stars.append(f"{kz} killzone")
+    if len(profiles):
+        p = profiles[(profiles.known_at <= ct) & (profiles.known_at + pd.Timedelta(hours=7) > ct)]
+        if len(p) and p.direction.iloc[-1] != 0:
+            if int(p.direction.iloc[-1]) == d:
+                stars.append(f"7-hour profile: {p.profile.iloc[-1]} the same way")
+            else:
+                why = f"against today's {p.profile.iloc[-1]} profile (New York)"
+    o = ses.opens_state(opens, ct)
+    for nm in ["midnight open"] + (["08:30 open"] if ses.is_index(sym) else []):
+        hit = o[o.kind == nm]
+        if len(hit) and ((price < hit.price.iloc[0]) if d == 1 else (price > hit.price.iloc[0])):
+            stars.append(f"{'below' if d == 1 else 'above'} the {nm}")
+            break
+    return stars, why
+
+
 # ---- the model ----------------------------------------------------------------------------------
 def _bias_gate(d: int, b: pd.Series) -> tuple[bool, bool, str]:
     """(keep, alert_only, why) for a setup of direction d under bias row b."""
@@ -237,24 +261,10 @@ def crt_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp,
         if sm.at[k, "stronger"]:
             reasons.append(f"stronger than {sm.at[k, 'stronger']} (it held its C1 extreme)")
         if confirmed:
-            ct = conf["cisd_at"]
-            kz = ses.killzones(pd.DatetimeIndex([ct]), sym).killzone.iloc[0]
-            if kz:
-                stars.append(f"{kz} killzone")
-            if len(profiles):
-                p = profiles[(profiles.known_at <= ct) & (profiles.known_at + pd.Timedelta(hours=7) > ct)]
-                if len(p) and p.direction.iloc[-1] != 0:
-                    if int(p.direction.iloc[-1]) == d:
-                        stars.append(f"7-hour profile: {p.profile.iloc[-1]} the same way")
-                    else:
-                        alert, why = True, f"against today's {p.profile.iloc[-1]} profile (New York)"
-            o = ses.opens_state(opens, ct)
-            names = ["midnight open"] + (["08:30 open"] if ses.is_index(sym) else [])
-            for nm in names:
-                hit = o[o.kind == nm]
-                if len(hit) and ((conf["level"] < hit.price.iloc[0]) if d == 1 else (conf["level"] > hit.price.iloc[0])):
-                    stars.append(f"{'below' if d == 1 else 'above'} the {nm}")
-                    break
+            ts, why_t = time_stars(sym, conf["cisd_at"], conf["level"], d, profiles, opens)
+            stars += ts
+            if why_t and not alert:
+                alert, why = True, why_t
         # 50% hold (1.7 E): the next candle after the formation
         downgrade_at, grade_after = pd.NaT, grade
         if r.hold_50 is False or r.hold_50 == False:  # noqa: E712 (None = not known yet)

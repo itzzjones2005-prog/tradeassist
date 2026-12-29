@@ -735,37 +735,63 @@ BIAS_NOTES = ("<b>Strips at the bottom</b>, known only once each timeframe's can
 
 def setup_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
     from .strategy import crt_model as cm
+    from .strategy import zone_model as zm
     fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
     inp = cm.Inputs.load(store, symbol, tf.value, a, b)
     amd = tf.minutes < 60
     sigs, tab = (cm.amd_setups if amd else cm.crt_setups)(inp, a, b)
+    ztab = pd.DataFrame()
+    if not amd:
+        zs, ztab = zm.zone_setups(inp, a, b, zm._load_ltf_partners(store, inp, a, b))
+        sigs = sorted(sigs + zs, key=lambda x: x.known_at)
     step = pd.Timedelta(minutes=tf.minutes)
-    good, alerts, weak, rows = [], [], [], []
+    short = {"CRT": "", "C3 closure": "C3 ", "AMD": "", "S/R": "S/R ", "S&D": "S&D "}
+
+    def bar(s):
+        """The chart candle the setup's last candle sits in (zone setups confirm on the lower TF)."""
+        lstep = pd.Timedelta(minutes=Timeframe.parse(s.confirm_tf).minutes)
+        x = s.known_at - (lstep if s.model in ("S/R", "S&D") else step)
+        return df.index[max(int(df.index.searchsorted(x, side="right")) - 1, 0)]
+    good, zgood, alerts, weak, rows = [], [], [], [], []
     by_time = {}
     for s in sigs:
         up = s.side > 0
-        t = s.known_at - step                     # marker on the formation's last candle
+        t = bar(s)                                # marker on the formation's last candle
         if s.alert_only and s.grade < cm.Grade.A:
             weak.append(Marker(t, "belowBar" if up else "aboveBar", "#9e9e9e", "circle", "B"))
         elif s.alert_only:
             alerts.append(Marker(t, "belowBar" if up else "aboveBar", "#fb8c00",
-                                 "arrowUp" if up else "arrowDown", s.label))
+                                 "arrowUp" if up else "arrowDown", short[s.model] + s.label))
         else:
-            good.append(Marker(t, "belowBar" if up else "aboveBar", "#00897b" if up else "#d81b60",
-                               "arrowUp" if up else "arrowDown", s.label))
+            (zgood if s.model in ("S/R", "S&D") else good).append(
+                Marker(t, "belowBar" if up else "aboveBar", "#00897b" if up else "#d81b60",
+                       "arrowUp" if up else "arrowDown", short[s.model] + s.label))
             by_time[s.known_at] = s
         rows.append({"known (UTC)": fmt(s.known_at), "model": s.model, "side": "buy" if up else "sell",
                      "grade": s.label, "result": ("alert: " + s.alert_reason) if s.alert_only else "SETUP",
                      "TP1": s.tp1, "TP2": s.tp2, "stars": "; ".join(s.stars), "warnings": "; ".join(s.warnings),
                      "reasons": " | ".join(s.reasons)})
     rows = rows[::-1]                             # newest first
-    layers = [Layer("Setups (A / A+, in the bias)", good, [r for r in rows if r["result"] == "SETUP"], True),
+    layers = [Layer("CRT / AMD setups (A / A+, in the bias)", good,
+                    [r for r in rows if r["result"] == "SETUP" and r["model"] not in ("S/R", "S&D")], True),
+              Layer("S/R and S&D setups (A / A+, in the bias)", zgood,
+                    [r for r in rows if r["result"] == "SETUP" and r["model"] in ("S/R", "S&D")], bool(zgood)),
               Layer("Alerts (counter-trend, weekly against, against the 7-hour profile)", alerts,
                     [r for r in rows if r["result"].startswith("alert") and not r["grade"].startswith("B")], False),
               Layer("Grade B (no CISD in time: alert only)", weak, [r for r in rows if r["grade"].startswith("B")], False)]
     boxes = []
-    if by_time and len(tab):
-        t = max(by_time)
+    last = by_time[max(by_time)] if by_time else None
+    if last is not None and last.model in ("S/R", "S&D") and len(ztab):
+        r = ztab[(ztab["known (UTC)"] == last.known_at) & (ztab.result == "setup")].iloc[-1]
+        t0, t1 = r["run start"] - 12 * step, last.known_at + 12 * step
+        if last.model == "S/R":                  # one line at the outer edge, as you draw S/R
+            lvl = r["zone bottom"] if last.side > 0 else r["zone top"]
+            boxes.append(Box(t0, t1, lvl, lvl, "#5e35b1", fill=False, width=1.5, label="S/R"))
+        else:
+            boxes.append(Box(t0, t1, r["zone top"], r["zone bottom"], "#00897b" if last.side > 0 else "#d81b60",
+                             label="demand" if last.side > 0 else "supply", label_below=True))
+    elif last is not None and len(tab):
+        t = last.known_at
         r = tab[tab["known (UTC)"] == t].iloc[-1]
         end = r["failed"] if pd.notna(r["failed"]) else (r["TP2 hit"] if pd.notna(r["TP2 hit"]) else df.index[-1])
         end = max(end, t + 6 * step)
@@ -776,11 +802,14 @@ def setup_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str
         boxes += [Box(s0, end, r["protected"], r["protected"], "#e53935", fill=False, dashed=True, label="protected"),
                   Box(s0, end, r["TP1"], r["TP1"], "#616161", fill=False, label="TP1"),
                   Box(s0, end, r["TP2"], r["TP2"], "#616161", fill=False, label="TP2")]
-    layers.append(Layer("Most recent setup: protected swing, TP1, TP2", [], [], True, boxes))
+    layers.append(Layer("Most recent setup: its zone, or protected swing / TP1 / TP2", [], [], True, boxes))
     return _clip(layers, a, b)
 
 
-SETUP_NOTES = ("<b>Setups</b> (green / red arrows) = CRT, C3-closure or AMD formations in the bias direction, graded "
+SETUP_NOTES = ("<b>Setups</b> (green / red arrows) = CRT, C3-closure or AMD formations, and <b>S/R</b> / <b>S&D</b> "
+               "zone reactions (a lower-timeframe CISD whose run went into a live zone: grade A, A+ with SMT and full "
+               "alignment; stars for a sweep at the zone, a rejection candle, RSI / MFI, round number, time) in the "
+               "bias direction. CRTs are graded "
                "<b>B</b> (valid CRT, no conflict), <b>A</b> (+ a lower-timeframe CISD in time) or <b>A+</b> (+ SMT and full "
                "W1-D1-H4 alignment); stars rank them inside a grade (the table lists each one). Only A and A+ count. "
                "<b>Alerts</b> (orange, off by default): counter-trend, weekly against (your call: check the entries "
