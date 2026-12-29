@@ -6,6 +6,10 @@ Per timeframe (W1, D1, H4), after each candle closes:
    swing the break came from (its origin) cancels it.
 3. Otherwise the timeframe is **neutral** (0).
 
+H4 exception (your call 2026-12-29): an H4 CRT against D1 flips H4 only once an H4 BOS / CHoCH in
+its direction holds. Until then H4 keeps D1's direction and the CRT is a pullback
+(`h4_pullback_crt`), which step 3 turns into a counter-trend alert.
+
 Combining them (D1 is the primary bias, H4 refines it, W1 is context):
 
 | state            | when                                   | setups                                   |
@@ -62,17 +66,21 @@ def tf_direction(df: pd.DataFrame, tf: str | Timeframe) -> pd.DataFrame:
         brk.append((kp, kp + 1 + int(k[0]) if len(k) else n, int(r.direction), r.kind, r.known_at, lvl))
 
     dirs, srcs, since, lvls = np.zeros(n, int), [""] * n, [pd.NaT] * n, np.full(n, np.nan)
+    crt_dir, st_dir, st_src, st_since = np.zeros(n, int), np.zeros(n, int), [""] * n, [pd.NaT] * n
     for i in range(n):
         # active CRT known by candle i's close; the most recent one wins
-        best = None
+        cb = None
         for iv in crt_iv:
-            if iv[0] <= i and i < iv[1] and (best is None or iv[0] >= best[0]):
-                best = iv
-        if best is None:
-            # the latest break known by i, if it still holds at i
-            known_b = [b for b in brk if b[0] <= i]
-            if known_b and i < known_b[-1][1]:
-                best = known_b[-1]
+            if iv[0] <= i and i < iv[1] and (cb is None or iv[0] >= cb[0]):
+                cb = iv
+        # the latest break known by i, if it still holds at i
+        known_b = [b for b in brk if b[0] <= i]
+        sb = known_b[-1] if known_b and i < known_b[-1][1] else None
+        if cb is not None:
+            crt_dir[i] = cb[2]
+        if sb is not None:
+            st_dir[i], st_src[i], st_since[i] = sb[2], sb[3], sb[4]
+        best = cb if cb is not None else sb
         if best is not None:
             dirs[i], srcs[i], since[i], lvls[i] = best[2], best[3], best[4], best[5]
     step = pd.Timedelta(minutes=tf.minutes)
@@ -80,6 +88,8 @@ def tf_direction(df: pd.DataFrame, tf: str | Timeframe) -> pd.DataFrame:
                         "since": pd.to_datetime(pd.Series(since, dtype="object"), utc=True).to_numpy(),
                         "level": lvls}, index=idx)
     out["since"] = pd.to_datetime(out.since, utc=True)
+    out["crt_dir"], out["structure_dir"], out["structure_source"] = crt_dir, st_dir, st_src
+    out["structure_since"] = pd.to_datetime(pd.Series(st_since, dtype="object"), utc=True).to_numpy()
     out["known_at"] = idx + step
     return out
 
@@ -90,7 +100,9 @@ def bias_at(tfd: pd.DataFrame, at: pd.DatetimeIndex) -> pd.DataFrame:
     right = tfd.reset_index(drop=True).sort_values("known_at")
     m = pd.merge_asof(left, right, left_on="at", right_on="known_at", direction="backward")
     m.index = pd.DatetimeIndex(m.pop("at"))
-    m["direction"] = m.direction.fillna(0).astype(int)
+    for col in ("direction", "crt_dir", "structure_dir"):
+        m[col] = m[col].fillna(0).astype(int)
+    m["structure_source"] = m.structure_source.fillna("")
     m["source"] = m.source.fillna("")
     return m.reindex(at)
 
@@ -113,11 +125,23 @@ def combine(w: int, d: int, h: int) -> tuple[str, int]:
 def htf_bias(at: pd.DatetimeIndex, w1: pd.DataFrame, d1: pd.DataFrame, h4: pd.DataFrame) -> pd.DataFrame:
     """Bias at each moment in `at`. Columns: w1 / d1 / h4 (direction), w1_source ... , state,
     direction, alert_only, aligned (W1 = D1 = H4, the A+ requirement)."""
-    parts = {}
+    parts, raw = {}, {}
     for name, df, tf in (("w1", w1, "W1"), ("d1", d1, "D1"), ("h4", h4, "H4")):
-        b = bias_at(tf_direction(df, tf), at)
+        b = raw[name] = bias_at(tf_direction(df, tf), at)
         parts[name], parts[name + "_source"], parts[name + "_since"] = b.direction, b.source, b.since
     out = pd.DataFrame(parts, index=at)
+    # H4 rule (your call 2026-12-29): an H4 CRT against D1 flips H4 only once an H4 BOS / CHoCH in its
+    # direction holds; until then H4 keeps D1's direction and the CRT is a pullback (counter-trend alert).
+    h = raw["h4"]
+    against = (h.crt_dir != 0) & (h.crt_dir == -out.d1) & (out.d1 != 0)
+    confirmed = h.structure_dir == h.crt_dir
+    pull = against & ~confirmed
+    out["h4_pullback_crt"] = pull
+    out.loc[pull, "h4"] = out.d1[pull]
+    out.loc[pull, "h4_source"] = np.where(h.structure_dir[pull] == out.d1[pull],
+                                          h.structure_source[pull] + " (CRT against D1 not confirmed)",
+                                          "D1 (CRT against D1 not confirmed)")
+    out.loc[pull, "h4_since"] = h.structure_since[pull]
     st = [combine(w, d, h) for w, d, h in zip(out.w1, out.d1, out.h4)]
     out["state"] = [s for s, _ in st]
     out["direction"] = [x for _, x in st]

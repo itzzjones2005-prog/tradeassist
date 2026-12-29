@@ -56,3 +56,18 @@ def test_htf_bias_columns():
     assert set(b.state) <= set(B.STATES)
     assert (b.alert_only == b.state.isin(B.ALERT_STATES)).all()
     assert (b.direction[b.state == "no context"] == 0).all()
+
+
+def test_h4_crt_against_d1_needs_a_break():
+    h4 = walk(900, seed=5)
+    d1 = h4.resample("1D").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
+    w1 = h4.resample("7D").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
+    at = h4.index[400:]
+    b = B.htf_bias(at, w1, d1, h4)
+    raw = B.bias_at(B.tf_direction(h4, "H4"), at)
+    pull = b.h4_pullback_crt
+    assert pull.any()
+    assert (b.h4[pull] == b.d1[pull]).all()                       # H4 keeps D1's direction
+    assert (raw.structure_dir[pull] != raw.crt_dir[pull]).all()   # no break confirmed the CRT
+    flip = (raw.crt_dir == -b.d1) & (b.d1 != 0) & ~pull
+    assert (b.h4[flip] == raw.crt_dir[flip]).all()               # confirmed: H4 flips

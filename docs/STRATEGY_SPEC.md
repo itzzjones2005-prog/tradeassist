@@ -52,6 +52,8 @@ Default: when W1/D1/H4 disagree, **wait for the lower timeframe to realign** wit
   close back beyond the swing the break came from cancels it), else neutral; used only once its
   candle has closed. D1 neutral = no context; H4 neutral = wait; H4 against D1 = counter-trend
   (alert only). Review chart `--show bias`.
+- **Changed 2026-12-29 (your call):** an H4 CRT against D1 flips H4 only once an H4 BOS / CHoCH in its
+  direction holds. Until then H4 keeps D1's direction and that CRT is a pullback (counter-trend alert).
 - **No clear context = no trade** [CONFIRMED, from book review P6]: if the structure TF has no clear bias (no active CRT, no clear BOS / CHoCH), the symbol is marked **"no context"** and skipped; the scanner moves on. Don't force a reading.
 
 ### 1.5 Candle Range Theory (CRT)

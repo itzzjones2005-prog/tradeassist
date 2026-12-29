@@ -726,7 +726,8 @@ def bias_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str,
 BIAS_NOTES = ("<b>Strips at the bottom</b>, known only once each timeframe's candle has closed: <b>W1 / D1 / H4</b> "
               "green = bullish, red = bearish, grey = neutral. Each timeframe's direction = its most recent "
               "<b>active CRT</b> (not failed, TP2 not reached), else its last <b>BOS / CHoCH</b> while it holds (a body close "
-              "back beyond the swing the break came from cancels it), else neutral. <b>bias</b> = the combination: "
+              "back beyond the swing the break came from cancels it), else neutral. An H4 CRT against D1 only flips H4 once "
+              "an H4 BOS / CHoCH confirms it (until then it's a pullback). <b>bias</b> = the combination: "
               "green / red = signals allowed that way (full alignment, or W1 neutral); <b>orange</b> = alert only (W1 against "
               "D1 and H4, or H4 against D1: shown with entries for you to judge); grey = no trade (D1 neutral = no context, "
               "or H4 neutral = waiting). The table lists every change and what set each timeframe.")
