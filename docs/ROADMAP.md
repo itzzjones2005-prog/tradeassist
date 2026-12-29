@@ -42,6 +42,20 @@ The scanner already built is a **prototype only**. We will rebuild it properly, 
 
 **Exit gate:** unit tests for each primitive, and you agree with the marked-up charts on sample days.
 
+**Steps** (each builds only on the ones before it; spec section in brackets):
+0. New York-aligned D1 / H4 / W1 candles (D1 18:00 NY, H4 18/22/02/06/10/14, W1 Sun 18:00), built from H1 after every download (`data/ny_candles.py`) for the Phase 4 comparison only; the engine reads Deriv's own candles, as on MT5 [8.1]. **Done.**
+1. Indicators: ATR(14), RSI(14), MFI(14), computed exactly as MT5 does [1.8, 1.11]. **Done.**
+2. Swing points: 2-candle fractals, swing size 2.0 × the 100-candle average ATR, the moment each swing becomes known; plus the chart-review tool [1.10]. **Done.**
+3. Displacement (single and multi-candle) and FVG / IFVG / volume imbalance / opening gap with their lifecycle; review chart `--show fvg` [1.11, 2.4]. **Done** (charts approved 28 Dec 2026).
+4. Structure: liquidity sweeps, BOS / CHoCH (body close with displacement), major swings, CISD, protected highs / lows confirmed by CISD; review chart `--show structure` [1.3, 1.7, 1.10, 7.1]. The CISD-inside-the-HTF-candle timing (8.4) moves to step 9, where the HTF candles are read. **Done** (charts approved 28 Dec 2026).
+5. Order blocks, breaker, mitigation and propulsion blocks, unicorn; review chart `--show blocks` [2.3, 2.5, 8.2]. **Done** (charts approved 28 Dec 2026; no ATR in blocks, breakers as in your reference pictures).
+6. Support & resistance zones and supply & demand zones [2.1, 2.2]; review chart `--show zones`. **Done** (charts approved 28 Dec 2026; S/R as lines, S&D from a brief consolidation, no ATR).
+7. Liquidity levels: previous day / week / month highs and lows, session highs and lows, equal highs / lows, psychological levels, untaken tracking; D1 relevant / failure swings and day types, ADR, weekly profiles [1.9, 1.7 F, 7.8, 7.9, 8.5, 8.6, 8.7]; review chart `--show liquidity`. **Done** (approved 29 Dec; 8.5 filters are applied in step 9).
+8. Sessions and per-market killzones in New York time, premium / discount and OTE, 7-hour candles and daily profile, midnight open; M3 / M30 / 7h candles built from M1 time-level opens, dealing range, yesterday's 50% bias line [5.1, 7.4, 7.10, 7.11, 7.12, 8.3, 8.5]; review chart `--show sessions`. **Done** (approved 29 Dec; OTE drawn as one plain fib on the latest leg; the Asia filter and London-reversal label moved to step 9).
+9. CRT detector (C1–C4, C2 and C3 closures), AMD range CRT, SMT divergence and PSP, manipulation-leg projections, stronger asset, C2 entries, candle EQ, early / late entry, continuation blockers [1.5, 1.7 B, 7.2, 7.3, 7.6, 7.7, 7.12, 8.4, 8.5, 8.6]; plus the Asia rule and London-reversal label from step 8. Review charts `--show crt` (H4 / H1) and `--show amd` (M15). **Done** (approved 29 Dec; AMD = consolidation only, day open = ★; grading, stars, the 2R signal check and time exits are Phase 3).
+
+Every primitive gets a "no lookahead" test: its values on a series cut at any candle must equal its values on the full series up to that candle.
+
 ## Phase 3: Strategy and rules engine
 **Goal:** encode *your* hybrid rules exactly, not generic ones.
 - Rules as composable, configurable conditions built from the Phase 2 primitives.
@@ -55,6 +69,19 @@ The scanner already built is a **prototype only**. We will rebuild it properly, 
 - Event-driven backtester with spread, slippage and commission.
 - Metrics: win rate, average R, expectancy, profit factor, max drawdown, losing streaks, results by session and by symbol.
 - Out-of-sample and walk-forward testing to avoid curve-fitting.
+
+**How we test (agreed 2026-12-28):**
+1. **Core first.** Test the bare model before any filter: C2 sweep into an HTF key level → LTF CISD → entry with a protected-swing stop, 2R target, costs included. If the core has no edge after costs, filters will not create one.
+2. **One filter at a time.** Add each star / filter / blocker separately (Sections 1.7 F, 7, 8) and keep it only if it improves results on **out-of-sample** data (the years the rule was not tuned on). Expect about half not to survive.
+3. **Estimated numbers** (marked "est." in the spec) are tuned on the in-sample years only, then frozen.
+4. **Pass / fail bar, fixed before any results are seen:**
+   - at least **200 trades** in the out-of-sample period (all symbols together);
+   - expectancy **≥ +0.2R per trade after spread, slippage and commission**;
+   - profit factor ≥ 1.3; maximum drawdown ≤ 15R; longest losing streak noted;
+   - positive in at least 2 of the 3 walk-forward windows, and not carried by a single symbol.
+   Fail = refine Phase 3 or drop the rule. We do not move the bar after seeing the results.
+5. **Candle comparison (8.1):** the model is also run on New York-aligned candles; you see both results and decide.
+6. Demo trading (Phase 7) only after a pass; live only after demo matches the backtest.
 
 **Exit gate:** a written performance report. We only go on if the results justify it, or we refine Phase 3 first.
 

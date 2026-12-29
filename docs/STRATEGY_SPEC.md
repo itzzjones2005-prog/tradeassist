@@ -1,6 +1,17 @@
-# Strategy Specification: Sections 1–6 SIGNED OFF 2026-12-27
+# Strategy Specification: Sections 1–7 SIGNED OFF 2026-12-27 · Section 8 SIGNED OFF 2026-12-28
 
 Status markers: **[CONFIRMED]** = agreed · **[OPEN]** = needs your answer · **[PROPOSED]** = my suggested precise rule, awaiting your OK
+
+> **ATR scope** [CONFIRMED 2026-12-28, your instruction]: swing points (1.10), structure (1.3), displacement
+> (1.11) and FVGs (2.4) stay **as approved**. Everything from the order-block family on uses **no ATR**:
+> zones are marked by clear candle rules (no size measure). ATR stays in the risk part only: the stop buffer
+> (4.1, 6.6), stop-width caps (6.5) and stop / target sizing. The 50% levels of blocks (mean threshold)
+> are used by the engine but **not drawn**.
+> **Updated 2026-12-28:** ATR is used where it is genuinely needed for accuracy, mainly as a "how close is
+> close" tolerance that has to work on every market and timeframe (1.7 F round numbers, 1.9 equal
+> highs/lows, 7.8 failure swings, 7.9 day types). It is never a zone-size filter (2.1, 2.2 have none).
+> Still to decide when built: 1.9 target tie-break, 7.6 large leg and ★ distance, 8.5 consolidation,
+> 8.6 body stop.
 
 ---
 
@@ -20,6 +31,7 @@ Status markers: **[CONFIRMED]** = agreed · **[OPEN]** = needs your answer · **
 3. **Draw on liquidity**: where price is likely heading next.
 4. **RSI**: supporting confirmation.
 5. **MFI**: optional extra confirmation ("to close the deal"), never required.
+6. **Relevant / failure swings on D1** (7.8), with the day type (7.9) and, for New York, the 7-hour profile (7.10).
 
 ### 1.3 Structure break rule [CONFIRMED in principle]
 A BOS/CHoCH requires a **candle body close beyond the swing point, made with displacement**.
@@ -50,7 +62,7 @@ Default: when W1/D1/H4 disagree, **wait for the lower timeframe to realign** wit
 
 **What raises confidence that C3 will expand** [CONFIRMED]
 1. Sweep and reclaim (the C2 rule above).
-2. The sweep happens into a higher-timeframe key level / PD array (order block, FVG, IFVG, breaker, or premium/discount extreme).
+2. The sweep happens into a higher-timeframe key level / PD array (order block, FVG, IFVG, volume imbalance or opening gap (2.4), breaker, or premium/discount extreme).
 3. A protected swing is in place.
 
 **[CONFIRMED] Outcomes for C3**
@@ -60,7 +72,14 @@ Default: when W1/D1/H4 disagree, **wait for the lower timeframe to realign** wit
 
 **[CONFIRMED] Edge cases**
 - C2 sweeps *both* C1 high and low (outside bar): no valid CRT.
-- C2 closes *outside* C1's range: not a sweep but a break; no CRT on that side.
+- C2 closes *outside* C1's range: not a sweep but a break; no CRT on that side. **But** it can start a **candle 3 closure** (7.2).
+
+**Built 2026-12-29 (Phase 2 step 9, `primitives/crt.py`):** every pair of Deriv candles is checked.
+A formation is known when C2 closes (C3 for a C3 closure). Outcomes are tracked for 60 candles: TP1 /
+TP2 hit times, and "failed" = a body close beyond the protected swing **before TP2** (a later close
+doesn't undo a hit target). The plain rule fires about 1.5 times a day on H4 (EURUSD, NAS100, XAUUSD,
+Sep–Dec 2026); about 3 in 4 get an in-time lower-timeframe CISD. The key-level, alignment and grade
+filters that make it selective are applied in Phase 3.
 
 ### 1.6 Timeframe linking for CRT [CONFIRMED: mix of nesting and agreement]
 **[CONFIRMED] rule**
@@ -77,7 +96,7 @@ Default: when W1/D1/H4 disagree, **wait for the lower timeframe to realign** wit
 After the C2 sweep, the lower timeframe must show a shift in the CRT's direction:
 - **CHoCH / BOS:** a body close with displacement beyond the last lower-TF swing (rule 1.3).
 - **CISD (change in state of delivery):** in a bullish CRT, price falls into the sweep as a run of consecutive down candles; CISD happens when a candle *closes above the open of the first candle in that run*. The mirror image applies for bearish.
-- Timeframe pairs (structure → confirmation) [CONFIRMED]: W1 → D1/H4 · D1 → H1/M15 · H4 → M15/M5 · H1 → M15/M5.
+- Timeframe pairs (structure → confirmation) [CONFIRMED]: W1 → D1/H4 · D1 → H1/M15 · H4 → M15/M5 · H1 → M15/M5. Added in 7.12: 7h → M15, H1 → M5, M30 → M3, M15 → M1.
 - Stepping down [CONFIRMED]: if the move isn't clear on the first confirmation TF, the lower TF of the pair may be used (e.g. D1 → M15 instead of H1).
 - Must form *after* the sweep and *before* the protected swing is broken.
 
@@ -94,6 +113,8 @@ At the C2 sweep, the traded symbol sweeps C1's extreme, but its correlated partn
 | US30 | NAS100, US500 | positive |
 
 For an inverse partner, a bullish SMT means the partner fails to make a *higher high* while the symbol makes a lower low, and vice versa.
+**Built 2026-12-29 (step 9):** compared on the same C1 and C2 candles (Deriv's times); a partner with no
+candle there is skipped. US500 is used as an index partner where listed.
 
 **C. Grading** [CONFIRMED]; **minimum grade to trade: A**: one grade combining 1.6 and the confluences
 
@@ -117,7 +138,7 @@ For extra edge, each candle in the sequence should close on the correct side of 
 **F. Edge boosters** [CONFIRMED as bonuses, not requirements]
 They never change the grade; they rank setups *within* a grade, shown as stars (e.g. **A ★★**).
 1. **C2 closes beyond C1's midpoint**: above it in bullish, below it in bearish.
-2. **Sweep into a key level / PD array** on the higher timeframe: order block, FVG, IFVG, breaker, premium/discount extreme, S/R level or S&D zone (pending 1.12).
+2. **Sweep into a key level / PD array** on the higher timeframe: order block, FVG, IFVG, volume imbalance or opening gap (2.4), breaker, premium/discount extreme, S/R level or S&D zone (pending 1.12).
 3. **Sweep at a psychological level** [CONFIRMED]: within 0.1 × ATR(14) of a round number.
 
 | Market | Round levels |
@@ -127,6 +148,7 @@ They never change the grade; they rank setups *within* a grade, shown as stars (
 | XAUUSD | every 10.00, with every 50.00 counted as major |
 | Indices | every 100 points, with every 500 counted as major |
 4. **Shortening of the Thrust (SOT)** [CONFIRMED, from book review P1]: for reversal setups (against the last leg), if the last 3+ pushes on the structure TF each extend less than the one before → ★. Ignored if it points against a fresh sweep: the sweep wins.
+5. **More boosters from Section 7:** PSP (7.7), OTE confluence (7.4), projection band (7.6), 7-hour profile direction and midnight open (7.10), killzones per market (7.11).
 **Broker:** Deriv. Server time to be verified from the terminal in Phase 1 (believed to be GMT+0); it sets where H4/D1 candles start.
 
 ### 1.8 RSI and MFI [CONFIRMED: edge boosters only]
@@ -150,6 +172,7 @@ Two signals count:
 - Session highs / lows: Asia, London, New York. [CONFIRMED] session times in New York time: Asia 20:00–00:00, London 02:00–05:00, New York 07:00–10:00 (converted from Deriv server time in Phase 1, daylight saving handled).
 - Unfilled FVGs and untaken swing highs/lows on higher timeframes.
 - A level counts only while it is **untaken** (price hasn't traded through it since it formed).
+- **Built 2026-12-28 (step 7):** days are Deriv's D1 candles with the short **Sunday candle merged into Monday** (so Monday's previous day is Friday); weeks are Deriv's W1; months are calendar months. Equal highs / lows use raw 2-candle swing points with nothing beyond them in between; the level is the higher high (lower low). Sessions are known once their last candle closes.
 
 **Choosing the target** [CONFIRMED: CRT target first, then the nearest level]
 1. TP1 = C1 midpoint, TP2 = C1 opposite extreme (from 1.5).
@@ -177,12 +200,20 @@ Two signals count:
 
 - [CONFIRMED] Why 2 each side: 1 gives too many small, noisy swings, and 3 confirms swings late. 2 is the standard balance. It will be a setting, and the Phase 4 backtest will compare 1, 2 and 3.
 - **No lookahead:** a fractal swing only exists once its right-hand candles have closed (2 candles later). The engine will never treat a swing as known earlier than that.
-- **Minimum swing size** [CONFIRMED, P4]: a minor swing only counts if price moved away from it by at least **0.5 × ATR(14)**. Tested in Phase 4 alongside the 1 / 2 / 3-candle fractal.
+- ~~Minimum swing size 0.5 × ATR(14)~~ [REPLACED 2026-12-27 by the rule below, after the chart review].
+- **Swing size** [CONFIRMED 2026-12-27, from the chart review: you chose 2.0 ATR over 1.5 and 2.5]: on real charts the 0.5 × ATR rule still marked every wiggle inside a consolidation (it removed under 1% of fractals). A swing must now **stand out on both sides**:
+  - *move in:* from the swing back to the lowest low (for a high) since the last higher high is ≥ **2 × ATR**;
+  - *move out:* price moves ≥ **2 × ATR** away before the level breaks;
+  - *ATR* here = the average ATR(14) of the last 100 candles, because ATR(14) itself shrinks inside a consolidation and would let the wiggles back in.
+  - Result: about 9 swings a day on M15 and 2.4 on H1 (was 23 and 5.8). Small tops and bottoms inside a range are no longer swings; the range edges become swings once price leaves the range.
+  - Raw fractals are still kept for equal highs / lows and range liquidity (1.9). Phase 4 tests 1.5 / 2.0 / 2.5 × ATR.
+- **Rollover candles** [PROPOSED 2026-12-27]: on M1–H1, candles opening 16:45–18:30 New York time are not used as swing points (their wicks are mostly spread). H4 and above are unaffected.
 
 **Protected high / low** [CONFIRMED: either, whichever is more recent]
 - In a bullish setup the protected low is the more recent of: the swing that swept liquidity (e.g. C2's wick) **or** the swing that led to the BOS. Bearish is the mirror image.
 - In a CRT, C2's sweep extreme is always a candidate (1.5).
 - Invalidation stays as in 1.5: a body close beyond it.
+- **Candidate → confirmed** states, and SMT / FVG swings as sources: see 7.1.
 
 ### 1.11 Displacement [CONFIRMED]
 A break of structure (1.3) or lower-TF confirmation (1.7 A) only counts if the breaking move has displacement. ATR = ATR(14) on the same timeframe.
@@ -205,7 +236,8 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 
 | Model | Trigger | Status |
 |---|---|---|
-| **M1: CRT** | 3-candle sweep and reclaim (1.5–1.11) | defined |
+| **M1: CRT** | 3-candle sweep and reclaim (1.5–1.11), or a candle 3 closure (7.2) | defined |
+| **M1b: AMD (range CRT)** | a multi-candle range swept and reclaimed (7.3) | defined |
 | **M2: Support & resistance** | reaction at an S/R level, own entry rules | to define in Sections 2–3 |
 | **M3: Supply & demand** | reaction at an S&D zone, own entry rules | to define in Sections 2–3 |
 
@@ -219,6 +251,8 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 ### 2.1 Support & resistance (for M2) [CONFIRMED]
 **Timeframes** [CONFIRMED]: H4 and H1. When an H4 and an H1 zone overlap, they merge into one zone, labelled H4.
 
+**What it is** [your words, 2026-12-28]: a **level price hasn't been able to break through**. Charts draw it as **one line** at the outer edge (resistance: the highest wick of the touches; support: the lowest). The engine keeps the zone edges below for entries and stops.
+
 **A level is valid when it is any of these** [CONFIRMED]
 1. **Multiple touches:** price reacted at it at least 2 times.
 2. **Role reversal (flip):** an old resistance broken and now acting as support, or the reverse.
@@ -226,13 +260,15 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 
 **What counts as a touch**
 - A candle's wick enters the zone, but the candle closes back outside it on the reaction side.
-- Price then moves away by at least 1 × ATR(14) before returning (a real reaction, not drifting along the level).
+- [CHANGED 2026-12-28, no ATR] The touch candle becomes a **small swing** (2-candle fractal: the 2 candles on each side don't go past it), so price clearly turned there. Replaces "moves away 1 × ATR".
 - Touches at least 5 candles apart, so one messy cluster isn't counted as several touches.
 
 **Zone boundaries**
 - Outer edge: the most extreme wick among the touches.
 - Inner edge: the nearest candle body (open or close) among the touches.
-- Width cap: at most 0.5 × ATR(14); if wider, the inner edge moves in to that limit.
+- [CHANGED 2026-12-28, no ATR] No fixed width cap. A touch whose wick goes further past the outer edge than the zone is tall is a **sweep** of the zone: it counts as a touch but does not move the edge.
+- The first touch starts a candidate; it must become valid within 500 candles (setting).
+- H4 / H1 merging is done in step 9, where both timeframes are used.
 
 **Invalidation and flip** [CONFIRMED]
 - A **body close through** the zone breaks it.
@@ -243,10 +279,12 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 - D1 / H4 / H1 zones are setup zones. M15 zones are used to **refine** the entry inside a higher-TF zone, not as setups on their own.
 
 **Two ways a zone forms** [CONFIRMED: both count]
-1. **Base + departure:** a base of 1–6 candles followed by a displacement move away from it (1.11).
-   - Base candle: body ≤ 50% of its own range; the whole base spans ≤ 1 × ATR(14).
-2. **Last opposite candle before the move:** the last down candle before a displacement rally (demand), or the last up candle before a displacement drop (supply).
-   - Note: this overlaps with order blocks. 2.3 will decide whether they are one concept or two.
+**What it is** [your words, 2026-12-28]: a **price range identified by a sharp move away from a brief consolidation**. Drawn as a box.
+
+1. **Base + departure:** a base of **2–6** candles (a brief consolidation; one candle is not a consolidation) followed by a departure [CHANGED 2026-12-28, no ATR]: up to 3 candles in the move's direction right after the base, one of which leaves an **FVG** (2.4) and closes beyond the base's far wick.
+   - Base candle: body ≤ 50% of its own range. No size limit on the whole base.
+   - RBR / DBR (and DBD / RBD) is read from the 3 candles before the base.
+2. ~~**Last opposite candle before the move**~~ [DROPPED 2026-12-28: not a consolidation, and order blocks (2.3) already cover it. Kept in the engine as an off setting.]
 
 **Patterns** [CONFIRMED: all four]
 | Type | Demand | Supply |
@@ -264,49 +302,114 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 - A test = price trades into the proximal edge after having left the zone.
 - Broken = a body close beyond the distal edge.
 
-### 2.3 Order blocks [CONFIRMED]
-**Definition** [CONFIRMED]: the last opposite candle before a displacement move (1.11) that breaks structure (1.3).
-- Bullish OB: the last down candle before a displacement rally that makes a BOS/CHoCH. Bearish: the mirror image.
-- If several opposite candles sit in a row before the move, the **last** one is the OB.
-- Timeframes: the same as S&D (2.2).
+### 2.3 Order blocks [CONFIRMED; CHANGED 2026-12-28 after the chart review]
+**Definition** (bullish; bearish is the mirror image): a **down candle that a later candle closes above
+the open of**, within 3 candles (est.). It is the last down candle before that close, and no candle in
+between closes below its low. It counts as an OB when:
+- **at a sweep**: the OB candle (or its run of down candles, or the candles up to the confirming
+  close) traded below a recent, untaken **small swing low: a plain 2-candle fractal with no size rule**
+  (sweeps of the step-1 swings count too). The candles after it may go
+  lower before the confirming close. Whether it also sits at an HTF "important level" is checked in
+  step 9 (confluence); or
+- **continuation**: no sweep, but in the direction of the current structure (last BOS / CHoCH). Shown
+  separately; Phase 4 tests whether they earn a place.
+(Replaces the earlier "last opposite candle before a displacement move that breaks structure".)
 
-**One zone, two labels** [CONFIRMED]: OBs and S&D "last opposite candle" zones are detected **once**. If the move also broke structure, the zone is tagged **OB**; otherwise it is an S&D zone only. This prevents duplicate signals.
+**Lines**: **entry line = the OB candle's open**; **mean threshold = 50% of its body**
+(open to close); far end = its low (the OB stop).
 
-**Zone** [CONFIRMED]: the full OB candle, wick to wick. Its **50% level (mean threshold)** is the key level.
+**Use and invalidation**
+- Only the **first touch** after the OB is confirmed is tradable. After that it is mitigated and removed.
+- From that touch on, a **body close below the mean threshold** = the OB failed (no trade, or exit).
+- A body close below its low = the OB is broken. It becomes a **breaker block** only if the conditions
+  in 2.5 are met.
+- S&D "last opposite candle" zones (2.2) are kept as S&D zones; they are not also tagged OB.
 
-**Use and invalidation** [CONFIRMED: used up after the first touch]
-- Only the **first touch** after the OB forms is tradable. After that it is mitigated and removed.
-- On that touch, a body close beyond the 50% level = the OB failed (no trade, or exit).
-- A body close beyond the far end of the OB candle = the OB is broken. It becomes a **breaker block** only if the conditions in 2.5 are met.
+### 2.4 Fair value gaps (FVG) [CONFIRMED 2026-12-28, replaces the earlier 2.4]
+Research notes: `docs/YOUTUBE_NOTES.md`, video 10. Engine filters (size, timeframes) are at the end.
 
-### 2.4 Fair value gaps (FVG) and inverse FVGs (IFVG) [CONFIRMED]
-**Definition:** a 3-candle pattern where candle 1's wick and candle 3's wick don't overlap. The gap between them (at candle 2) is the FVG.
-- Bullish FVG: candle 3's low is above candle 1's high. Bearish: candle 3's high is below candle 1's low.
-- **Timeframes** [CONFIRMED]: D1 / H4 / H1 as key levels, boosters and targets; M15 / M5 for entries and confirmation.
+**Definition:** a 3-candle pattern where candle 1's wick and candle 3's wick don't overlap. The
+space between them (at candle 2) is the FVG.
+- **BISI** (buy-side imbalance, sell-side inefficiency) = bullish FVG: candle 3's low is above
+  candle 1's high.
+- **SIBI** (sell-side imbalance, buy-side inefficiency) = bearish FVG: candle 3's high is below
+  candle 1's low.
 
-**Which FVGs count**
-- **Minimum size:** the gap must be at least 0.1 × ATR(14) of its timeframe. Smaller gaps are noise.
-- **Quality tag:** an FVG created by a displacement move (1.11) is tagged *displacement FVG*.
-- **HTF use (D1 / H4 / H1):** only displacement FVGs count as key levels or liquidity targets. This keeps the higher-timeframe map clean.
-- **LTF use (M15 / M5):** any FVG above the minimum size counts, because the setup is already filtered by the higher timeframe.
+**Three reference points:** the **start** (near edge, reached first on a return), the
+**consequent encroachment (CE)** = the 50% level, and the **fill** (far edge).
 
-**Lifecycle: one FVG, several states**
-| State | Happens when | Effect |
+**Respected or not** (the CE rule)
+- On a return, a respected FVG shows one of three reactions: a wick into it that closes back
+  out; a reach to the CE that closes back out; or a small opposite FVG built inside it. In every
+  case the **closes stay on the right side of the CE**. A wick past the CE is fine.
+- **Not respected:** a candle **body closes beyond the CE** (against the gap). From then on it no
+  longer counts as a key level, booster or entry. It stays a liquidity target until filled.
+- **Confirmed 2026-12-28:** a touched gap stays usable; it is **not** used up on its
+  first touch. Review charts still end each box at the first touch, for readability only.
+
+**Lifecycle**
+| State | Happens when | Counts as key level / entry | Counts as target |
+|---|---|---|---|
+| Open | Formed, not yet revisited | Yes | Yes |
+| Tapped | Price enters the gap, closes stay outside the CE | Yes | Yes |
+| CE reached | Price trades to the CE, closes stay outside it | Yes (the key test) | Yes |
+| Not respected | A body close beyond the CE | No | Yes, until filled |
+| Filled | Price trades through the far edge | No | No |
+| Inverted | A body close beyond the far edge | Becomes an inversion (below) | No |
+
+**Inversion (IFVG)**
+- A failed FVG (body close beyond its far edge) flips: an old SIBI becomes **support** on the
+  buy side of the curve, an old BISI becomes **resistance** on the sell side.
+- The retest **doesn't need to be immediate**: it can come after a consolidation, and the
+  inversion can be used **more than once**. It is valid on every retest until a body closes back
+  beyond its CE. The **first retest gets a ★**. **[PHASE 4 TEST]:** first retest only vs any retest.
+- **Several at once:** one candle closing through two or more stacked FVGs inverts all of them.
+- **Old SIBI / BISI:** older gaps further back count too. When price later closes back through an
+  old SIBI on its way up, that SIBI becomes support (and an old BISI resistance on the way down).
+- **The CE warning:** a body close past an FVG's CE (not respected) is often the first sign; the
+  inversion itself only happens on the close beyond the far edge.
+- **Trading an IFVG (fractal-model filter):** an IFVG is only
+  traded **in the direction of the higher-timeframe candle**, i.e. after the HTF candle has swept
+  an HTF key level (its C2 wick) and the IFVG points away from that level. An IFVG that points
+  **into** an HTF key level price has not yet reacted to is a "failed setup" and is not taken.
+  Stop beyond the sweep's swing (the protected swing).
+
+**Volume imbalance (VI) and opening gap** (also PD arrays)
+- **Volume imbalance:** two consecutive candles whose bodies don't overlap (candle 2 opens beyond
+  candle 1's close) while the wicks do. Zone = candle 1's close to candle 2's open.
+- **Opening gap:** the wicks don't overlap either (no trading at all between the two candles),
+  e.g. index session opens and Monday opens. Zone = candle 1's extreme to candle 2's extreme.
+- Both use the same start / CE / fill points and the same CE rule as an FVG.
+
+**Entries into an FVG (or VI / gap)**
+| Entry | Limit at | Note |
 |---|---|---|
-| Open | Formed, not yet revisited | Fully valid |
-| Tapped | Price enters the gap | Still valid |
-| CE reached | Price trades to the gap's 50% level (consequent encroachment) | Still valid; the key test |
-| Filled | Price trades through the whole gap | No longer a target or key level |
-| Inverted | A body close beyond the far edge | Becomes an IFVG |
+| **IOFED** | the start (near edge): first touch | most fills, widest stop |
+| **CE** | the 50% level | the usual reference |
+| **Fill** | the far edge | fewest fills, best RR |
+- Inside an OTE setup (7.4) the default is the **first of these three levels that lies in the
+  0.62–0.79 zone**. Outside OTE, the default is the CE. **[PHASE 4 TEST]:** all three compared.
 
-**Which state matters depends on how the FVG is used**
-- **As an entry (price retraces into an LTF FVG):** the 50% level must hold. A body close beyond it = the FVG failed (no trade, or exit). This matches the 50% rule for order blocks (2.3).
-- **As a target / draw on liquidity:** TP is placed at the FVG's **near edge** (reached first, so it gets hit more reliably). The FVG is removed from the target list once fully filled.
-- **As a key-level booster:** counts while it is open, tapped or at CE; not once filled or inverted.
+**Stops for an FVG entry** (plus the 0.1 × ATR buffer and the spread on sells, 4.1)
+| Stop | Placed beyond |
+|---|---|
+| **Swing** (default) | the protected swing that started the move (as in 4.1 / 7.4) |
+| **Order block** | the extreme of the order block the move came from (2.3) |
+| **FVG end** | the extreme of the gap's middle candle (candle 2) |
+- **[PHASE 4 TEST]:** the three stops compared. The safety cap in 4.1 still applies: a stop is never
+  further away than the protected swing.
 
-**Inverse FVG (IFVG)** [CONFIRMED: a body close through the FVG]
-- A body close beyond the FVG's far edge flips it: a bullish FVG becomes a bearish IFVG (resistance), and vice versa.
-- Tradable on the **first retest**. Invalid if a body closes back through it.
+**Uses**
+- **Key level / ★ booster (1.7 F) and OTE PD array (7.4):** while open, tapped or at CE.
+- **Target / draw on liquidity (1.9):** TP at the **start** (near edge), since it is reached first;
+  removed once filled.
+
+**Engine filters** (ours, settings)
+- **Minimum size:** 0.1 × ATR(14) of its timeframe. Smaller gaps are noise.
+- **Quality tag:** an FVG created by a displacement move (1.11) is tagged *displacement FVG*.
+- **Timeframes:** D1 / H4 / H1 as key levels, boosters and targets (displacement FVGs only, to keep
+  the higher-timeframe map clean); M15 / M5 / M3 / M1 for entries and confirmation (any FVG above
+  the minimum size).
 
 ### 2.5 Breaker blocks [CONFIRMED]
 **Definition:** a failed order block, after a liquidity sweep, broken with displacement and a BOS.
@@ -314,12 +417,12 @@ CRT is **one of three** setup models. Each is a setup in its own right:
 **Bullish breaker** (bearish is the mirror image):
 1. A **bearish OB** forms: the last up candle before a down move.
 2. That down move **sweeps a prior swing low** (takes sell-side liquidity).
-3. Price reverses and closes **through the bearish OB with displacement** (1.11), making a **BOS** above the swing high (1.3).
+3. Price reverses and a candle **closes above the High** [changed 2026-12-28 after the chart review: the Low / High / lower low are small swings (2-candle fractals, no size rule), and no ATR displacement test].
 4. The old bearish OB is now a **bullish breaker**: support.
 
 All four steps are required. A plain body close through an OB, without the sweep or without displacement + BOS, is just a broken OB (2.3), not a breaker.
 
-**Zone:** the full original OB candle, wick to wick; its **50% level must hold**, as for order blocks.
+**Zone** [changed again 2026-12-28 after the chart review]: the **up candle just before the High candle** (bearish: the down candle just before the Low candle), **wick to wick**; the box starts at that candle and runs right. Its 50% level must hold (engine only, not drawn).
 **Use:** tradable on the **first retest only**, then removed. On that retest, a body close beyond the 50% level = failed.
 **Timeframes:** the same as order blocks (2.3).
 
@@ -339,7 +442,7 @@ CRT, S/R and S&D use the **same entry mechanics**. Only the confirmation that th
 ### 3.3 Entry methods
 | Method | How | Role |
 |---|---|---|
-| **Retrace entry** | Limit order at the near edge of the FVG left by the confirmation move (or the LTF OB if there is no FVG) | **Primary**: better RR |
+| **Retrace entry** | **Replaced by the OTE entry (7.4):** limit at a PD array inside 0.62–0.79, else at 0.705. The old FVG-near-edge entry stays as a Phase 4 comparison | **Primary**: better RR |
 | **Confirmation-close entry** | Market order when the confirmation candle closes | **Fallback**: if price doesn't retrace and RR is still ≥ 1:2 to TP1 |
 | **Aggressive entry** | Limit at the zone / C2 sweep area **before** confirmation | **Alert only** at first, since without confirmation it is grade B; Phase 4 decides whether it earns a place |
 | **Stop-order entry** [CONFIRMED to test, P2] | Stop order just beyond the confirmation candle's extreme, so price must keep moving your way to fill | **Backtest only** in Phase 4, compared against the other three |
@@ -350,7 +453,8 @@ CRT, S/R and S&D use the **same entry mechanics**. Only the confirmation that th
 | Entry type | Stop goes beyond |
 |---|---|
 | Aggressive, confirmation-close, stop-order | The **protected swing**: C2's wick, the sweep wick, or the zone's far edge |
-| Retrace into LTF FVG / OB | The **far edge of that FVG / OB** |
+| OTE retrace (7.4) | The **protected swing** (the leg's start) |
+| Retrace into LTF FVG / OB (Phase 4 comparison only) | Swing (default), order block or FVG end, as in 2.4 |
 
 - **Safety cap:** a retrace stop is never placed further away than the protected swing; if the FVG / OB lies beyond it, the stop goes at the protected swing.
 - **Buffer** [CONFIRMED: small ATR buffer]: 0.1 × ATR(14) of the confirmation TF, **plus the current spread on sell trades** (a sell is stopped out by the ask price, which sits above the chart's bid price).
@@ -358,6 +462,7 @@ CRT, S/R and S&D use the **same entry mechanics**. Only the confirmation that th
 ### 4.2 Targets [CONFIRMED]
 - **CRT (M1):** TP1 = C1 midpoint, TP2 = C1 opposite extreme (1.5).
 - **S/R and S&D (M2, M3):** TP1 = the nearest of: an untaken DOL level (1.9) or the near edge of an opposing zone. TP2 = the next one beyond TP1.
+- **Candle 3 closure and AMD:** see 7.2 and 7.3. Projection levels as ★ and runner fallback: 7.6.
 - All models: minimum 1:2 RR to TP1 (1.9).
 
 ### 4.3 Trade management [CONFIRMED]
@@ -388,6 +493,7 @@ CRT, S/R and S&D use the **same entry mechanics**. Only the confirmation that th
 ### 5.1 Sessions
 **[CONFIRMED]** London and New York killzones, and also any time if the setup is valid.
 - Valid setups can trigger at **any time**. Entries inside the **London (02:00–05:00 NY)** or **New York (07:00–10:00 NY)** killzone get a ★.
+- **Replaced by 7.11:** killzone ★ windows now differ per market (indices NY AM 08:30–11:00, NY PM 13:30–16:00; forex/gold London close 10:00–12:00; Silver Bullet 10:00–11:00), at most one ★.
 
 ### 5.2 News [CONFIRMED: blackout window]
 - No new entries from **30 minutes before to 30 minutes after** a high-impact event for either currency of the pair (USD events for gold and US indices).
@@ -494,3 +600,288 @@ Forex Factory's free weekly calendar file has event, time, impact, forecast and 
 - **Data:** Forex Factory has no official API and scraping may breach its terms; Phase 5 chooses a proper calendar / release feed, with history to set the surprise sizes in 6.2.
 - **Costs:** the backtest must use realistic release-time spreads and slippage; MT5 bar history alone isn't enough for this.
 - **Execution:** until Phase 8 the engine shows the surprise score, the filters and the M1 setup instantly; you execute manually.
+
+---
+
+## 7. Fractal model additions (Y1–Y17) — SIGNED OFF 2026-12-27
+Research notes: `docs/YOUTUBE_NOTES.md`. These rules
+add to Sections 1–5; where one **replaces** an earlier rule, the earlier section says so. Every
+threshold is a setting. Items marked **[PHASE 4 TEST]** are measured, not assumed.
+
+### 7.1 Protected swings: candidate → confirmed (Y4) [CONFIRMED]
+- **Candidate:** the swing that swept liquidity, the BOS swing (1.10), an **SMT failure swing**
+  (our low held while the partner swept), or a swing that reacted from an FVG.
+- **Confirmed:** once a candle **closes beyond the open of the run** of opposite-colour candles
+  that made the swing (the CISD close, 1.7 A). Only confirmed swings count for trend tracking.
+- The run = the consecutive opposite-colour candles ending at the swing candle; if it is
+  broken up, the last unbroken run is used.
+- In CRT terms: grade B = protected swing *expected*, grade A = protected swing *formed*.
+- Invalidation unchanged (1.5): a body close beyond it.
+
+### 7.2 Candle 3 closure: a second CRT formation (Y12) [CONFIRMED]
+- **C2 types:** *reversal closure* = C2 wicks beyond C1's extreme and closes back inside
+  (the 1.5 CRT); *continuation closure* = C2's body closes beyond C1's extreme.
+- **C3 closure (bullish; bearish is the mirror):** after a continuation closure, C3's low ≥ C2's
+  low **and** C3 closes above the top of C2's body (max of C2 open/close). C4 is the expansion.
+- If C3 takes C2's low instead, restart with C3 as the new C2.
+- **Protected swing:** C2's low. **Targets:** TP1 = C3's high, TP2 = C1's high, runner = next DOL
+  (checked against 7.6). The 1:2 RR filter applies.
+- **Entry:** in C4 on the lower TF of the pair: CISD or OTE (7.4) between C3's high and C3's 50%
+  (or the 50% of C2+C3 together when C3 is smaller than C2). No entry past that 50%.
+- Grading, stars and filters as for a C2 closure; the alert names the formation.
+- **[PHASE 4 TEST] (Y13):** higher-TF key level *required* vs *★ only*, for both formations. The
+  better version becomes the rule; until then the alert shows "no key level" clearly.
+
+### 7.3 AMD: the range CRT (Y9) [CONFIRMED]
+A CRT whose C1 is a multi-candle range. Listed as model **M1b** in 1.12.
+- **Accumulation (range):** ~~either the **Asia range** (20:00–00:00 NY) for the London/NY day, or~~
+  **changed 2026-12-29 (your chart review): consolidation only**, a **detected consolidation**: ≥ 8 candles with high-to-low width ≤ 1.5 × the size unit
+  (1.10), bounded by raw fractals.
+- **Manipulation:** price trades beyond one side of the range ~~**beyond the higher-TF candle's
+  open** in the opposite direction (below it for buys)~~ (**changed 2026-12-29:** going beyond the
+  day's open is now a ★, not a requirement; Phase 4 compares), then a candle meeting the 1.11
+  displacement rule closes back inside. No displacement back = breakout, no setup.
+- **Distribution:** TP1 = range midpoint, TP2 = opposite side, runner = liquidity beyond
+  (checked against 7.6).
+- **Protected swing:** the manipulation extreme (confirmed as in 7.1).
+- **Entry triggers (all three):** the IFVG formed by the move back in; the OTE of the return
+  leg (7.4); a lower-TF CISD (1.7 A). The alert says which fired; Phase 4 measures each.
+- **Built 2026-12-29 (step 9):** distribution = the move after the close back inside, to the furthest
+  price reached before a close back beyond the manipulation extreme (48 candles at most). Drawn as
+  three shaded boxes labelled Accumulation, Manipulation, Distribution. The day's open = the first
+  candle of the Deriv (UTC) day. A
+  consolidation's high and low must not sit on its first or last two candles (so both are swing
+  points, est.). The move back in = the first displacement move (1.11) closing back inside within 24
+  candles of the sweep; closing out of the other side first = no setup. The three entry triggers are
+  wired in Phase 3.
+
+### 7.4 OTE: primary retrace entry (Y8) [CONFIRMED]
+- **Leg:** from the protected swing (wick) to the extreme (wick) of the confirmation move. It
+  re-anchors while the move makes new extremes and is fixed once a candle closes back against it.
+  S/R and S&D setups start from the sweep or zone extreme.
+- **Levels:** 0, 0.5, 0.62, 0.705, 0.79, 1. Zone = 0.62–0.79; 0.5 = equilibrium, no entry on the
+  wrong side of it.
+- **Entry:** limit at a PD array **inside** the zone (the confirmation move's FVG / VI / gap at the
+  first of its start, CE or fill that lies in the zone (2.4), an OB's mean threshold, a breaker);
+  with none, limit at **0.705**.
+- **Stop:** beyond the protected swing + buffer (4.1).
+- **★ OTE confluence:** a PD array overlaps the zone.
+- **Re-entry:** if the first retrace is missed, a **nested OTE** on the next smaller leg (that
+  retrace's extreme → the next minor extreme) is allowed.
+- **[PHASE 4 TEST]:** 0.705 vs 0.62 vs the old FVG-near-edge entry vs "wait for a lower-TF CISD
+  inside the zone" (7.5).
+- **Built 2026-12-29 (step 8):** "fixed once a candle closes back against it" = a candle closes
+  beyond the low (bull leg) of the candle that made the extreme (est.). The leg ends if the anchor is
+  closed through, or price makes a new extreme before reaching the zone (a new leg then starts in
+  step 9). Which swing anchors a setup's leg is chosen in step 9.
+
+### 7.5 Refined entry (Y2) [PHASE 4 TEST]
+After the lower-TF confirmation, the confirmation TF becomes the structure TF. Wait for a retrace
+into its key level (the confirmation move's FVG/OB, the OTE zone, or the CISD's 50%; a body close
+beyond that 50% = no trade). Then, one pair lower, wait for a CISD **or an order block forming**
+in the trade direction; enter on that close or its FVG retrace, stop beyond the entry-TF swing +
+buffer. A fifth entry method, compared with the others in Phase 4.
+
+### 7.6 Manipulation-leg projections (Y6) [CONFIRMED]
+- **Anchors:** 1 = the manipulation's wick extreme (C2's low for buys); 0 = the wick extreme of
+  the **first candle of the opposing run** the CISD closed through (its high for buys).
+- **Levels:** −1, −2, −2.5, −4, −4.5 legs beyond 0.
+- **Large leg:** the −2 level lies further than the D1 ATR(14) from the day's open. Then only −1
+  is used.
+- **★:** TP2 or the runner's DOL level is within 0.1 × ATR of the −2/−2.5 band (−1 for a large leg).
+- **Runner fallback:** with no untaken DOL beyond TP2, the runner targets −2 (−1 for a large leg).
+- **Built 2026-12-29 (step 9):** anchors come from the confirming lower-timeframe CISD: 1 = its run's
+  extreme (the sweep), 0 = the wick of the run's first candle. Drawn as one plain fib on the most
+  recent confirmed CRT.
+- **[PHASE 4 TEST]:** projections as a fourth target method; also a fixed 2R target (Y3) and a
+  take-profit a small buffer short of the level (Y7).
+
+### 7.7 PSP (Y1) [CONFIRMED as ★]
+Only after a valid CRT/closure exists, on its timeframe, compare C1 and C2 with each SMT partner
+(1.7 B): PSP = **different** colour closes with a positive partner, **same** colour with an
+inverse one (DXY). A doji (close = open) never counts. One ★ per setup, however many PSPs.
+DXY history starts July 2025, so DXY PSP is backtested from then.
+
+### 7.8 Daily bias from relevant and failure swings (Y14) [CONFIRMED]
+- **Failure swing (D1):** a daily low L2 within 0.25 × D1 ATR of an earlier low L1, not trading
+  below it, after price moved ≥ 1 × D1 ATR away from L1. Highs mirror.
+- **Relevant swing:** an untaken D1 swing in the last 30 days that is not the second leg of a
+  failure swing.
+- **Filter:** no setup trades *away* from a failure swing (no buys off failure-swing lows, no sells
+  off failure-swing highs). Exception: an SMT partner broke its level. Failure swings are DOL targets.
+- **Valid manipulation:** a sweep of a relevant swing closing back inside, whose new extreme is not
+  itself within 0.25 × D1 ATR of another daily low to the left.
+- Becomes a D1 bias input in 1.2 next to CRT.
+- **Built 2026-12-28 (step 7):** D1 swings are **3-day swing points** (one day each side), so they are
+  known one day later; 2-candle fractals gave only one swing every 4 days. D1 ATR = 14-day average up
+  to the previous day. The SMT exception is applied in step 9.
+
+### 7.9 Tradable day types (Y15) [CONFIRMED]
+Each day is labelled on the alert:
+- **Small-wick reversal:** the day opens near a relevant swing, makes a small sweep of it, and the
+  run from the open is ≤ 0.3 × D1 ATR.
+- **Continuation:** after a valid manipulation the day before; today's low stays above the 50% of
+  yesterday measured from its close to its opposing extreme (highs mirror).
+- **Not tradable:** a deep run from the open, or yesterday's 50% broken. Setups are **alert only**;
+  Phase 4 measures whether skipping them helps.
+- **Built 2026-12-28 (step 7), labels on completed days:** small-wick reversal = the day trades through a
+  relevant swing that lies between its open and its extreme, the run from the open is ≤ 0.3 × D1 ATR,
+  and the day closes the other way. On 2 years of EURUSD / XAUUSD / NAS100 only **4–5% of days** get a
+  tradable label (about 1 a month small-wick reversal, 1–2 a month continuation): the rest would be
+  alert only. Phase 4 must show whether that filter earns its cost. The live (intraday) label is step 9.
+
+### 7.10 Seven-hour daily profile (Y16) and midnight open (Y10) [CONFIRMED]
+- 7-hour candles at **18:00, 01:00, 08:00 NY**, built from H1/M1 (daylight saving handled).
+- **Profiles (bullish shown):** *18 reversal* (Asia makes the low, London expands → NY continues);
+  *01 reversal* (London runs Asia's low and closes back up → NY continues); *08 reversal* (neither
+  sets the low → NY must run the intraday low and reverse); *no profile*.
+- **Session invalidation** for continuation profiles: 50% of the 01:00 candle (close → opposing
+  extreme); New York's low must stay above it.
+- "Let the 08:00 candle's wick form, then trade its body."
+- **★:** New York setups in the profile's direction. Setups against an active profile are **alert
+  only**. **[PHASE 4 TEST]:** the profile as a requirement for NY trades.
+- **Midnight open (00:00 NY) ★:** longs entered below it, shorts above it.
+- **Built 2026-12-29 (step 8), thresholds est.:** profiles are labelled once the 01:00 candle closes
+  (08:00). Bull 18 reversal = the 18:00 candle holds the low and the 01:00 candle closes above the
+  18:00 candle's body; bull 01 reversal = the 01:00 candle trades below the 18:00 low and closes up,
+  above the 18:00 candle's 50%; bull 08 reversal (labelled at 15:00) = the 08:00 candle makes the
+  day's low and closes up, above the 01:00 close. Bear mirrors. New York for the invalidation check =
+  08:00-15:00. On Nov-Dec 2026 about 2 days in 3 get an 18 or 01 profile.
+
+### 7.11 Killzones per market (Y11) [CONFIRMED] — replaces the ★ windows in 5.1
+| Window (NY time) | Forex and gold | Indices (US30, NAS100) |
+|---|---|---|
+| Asia (range only, no ★) | 20:00–00:00 | 20:00–00:00 |
+| London ★ | 02:00–05:00 | 02:00–05:00 |
+| New York AM ★ | 07:00–10:00 | **08:30–11:00** |
+| London close ★ | 10:00–12:00 | — |
+| New York PM ★ | — | **13:30–16:00** |
+| Silver Bullet ★ | 10:00–11:00 | 10:00–11:00 |
+| Silver Bullet, label only | London 03:00–04:00; NY PM 14:00–15:00 | London 03:00–04:00; NY PM 14:00–15:00 (already ★ via NY PM) |
+- At most **one** killzone ★ per setup (windows don't stack). Valid setups still trigger at any time.
+- The 08:30 open is drawn on index charts. Every window's high/low is a DOL level (1.9).
+- Gold uses the forex times; **[PHASE 4 TEST]** 08:30–11:00 for gold. Results reported per window.
+- **Built 2026-12-29 (step 8):** a candle is in a window if it opens inside it. Where windows overlap
+  the ★ goes to the most specific: Silver Bullet, then the others. US500 is treated as an index;
+  DXY and silver use the forex times.
+
+### 7.12 Timeframe pairs and the stronger asset (Y17) [CONFIRMED]
+- **Added pairs** (to 1.7 A): 7h → M15 (the 08:00 candle, before 09:30), H1 → M5, M30 → M3,
+  M15 → M1. M3, M30 and 7h are built from M1.
+- **Stacked fractals:** a New York setup where the 7h profile, an H1/M30 closure and an M5/M3
+  closure all line up counts as full alignment for the A+ grade (1.7 C), in place of W1→D1→H4.
+- **Stronger asset:** for NAS100/US30 and EURUSD/GBPUSD, if the closure or sweep printed on only
+  one of the pair, the setup is valid on the one showing strength; the alert says so.
+- **Built 2026-12-29 (step 9):** "stronger" = the pair partner that held its C1 extreme (an SMT with
+  it). Stacked fractals (A+ alignment) are combined in Phase 3.
+
+### 7.13 Management test (Y5) [PHASE 4 TEST]
+After TP1, trail the runner's stop to each new confirmed protected swing (7.1), compared with the
+breakeven/TP1 scheme in 4.3.
+
+### 7.14 Where each rule is built
+| Phase 2 step | Rules |
+|---|---|
+| 4 Structure | 7.1 |
+| 7 Liquidity | 7.8, 7.9 |
+| 8 Sessions & zones | 7.4, 7.10, 7.11, 7.12 (7h / M3 / M30 candles) |
+| 9 CRT & confluence | 7.2, 7.3, 7.6, 7.7, 7.12 (stronger asset) |
+| Phase 4 | 7.2 key-level test, 7.4 entry variants, 7.5, 7.6 target tests, 7.10 requirement test, 7.11 gold, 7.13 |
+
+## 8. Additions, round 2 (Y21–Y38) — SIGNED OFF 2026-12-28
+Research notes: `docs/YOUTUBE_NOTES.md`, "round 2". Where a rule here conflicts
+with an earlier section, **Section 8 wins**. Numbers marked (est.) are our estimates, checked on the
+review charts and in Phase 4.
+
+### 8.1 Which candles the engine reads (Y21) [CONFIRMED 2026-12-28, changed the same day]
+- **Default: Deriv's own candles**, exactly as they appear on your MT5 chart (server time GMT+0). Every
+  candle the engine talks about (C1–C4, C2/C3 closures, PDH/PDL, PWH/PWL, OTE anchors, day types,
+  weekly profiles) is a candle you can find on MT5. Chosen so signals never disagree with your screen.
+- **Clock-time rules stay in New York time** as signed off: sessions, killzones (7.11), time-level
+  opens (8.3), midnight open and the 7-hour profile (7.10). These are times of day, not MT5 candles.
+- **New York-aligned candles** (D1 18:00 NY, H4 18/22/02/06/10/14 NY, W1 Sunday 18:00) are built and stored (`data/ny_candles.py`) but used **only as a Phase 4 comparison**: the model
+  is backtested on both, and you are shown the result. Nothing changes unless you decide so then.
+
+### 8.2 Order-block family (Y22) [CONFIRMED]
+- **OB entry line** = the open of the OB candle; mean threshold = 50% of its body (2.3, changed 2026-12-28).
+- **Mitigation block:** low → high → **higher** low (no sweep, a failure swing) → break of the high;
+  zone = the up-candles that made the high (bear: mirror). Same first-touch and 50% rules as an OB.
+- **Propulsion block** [changed 2026-12-28, PDF 35]: a **new order block that forms inside an earlier,
+  untouched OB** (bullish: a down candle trading into the OB, then a close above its open); line at
+  its open, mean threshold = 50% of its body; a body close back past it = failed.
+- Both join the PD-array list (1.2 item 2 / 1.7 A). **Unicorn** = breaker overlapping an FVG → ★.
+
+### 8.3 Time-level opens (Y23) [CONFIRMED as ★]
+Lines at 18:00, 00:00, 02:00, 08:30, 10:00 NY, plus 09:30 for US30/NAS100. Long below the 00:00 open
+(indices: or the 08:30 open) = discount ★; short above = premium ★. At most one ★ from this rule.
+**Built 2026-12-29 (step 8):** the price is the open of the candle opening at that minute (from M1
+when the chart's candles don't open there); a line lasts until 17:00 NY. The ★ is applied in step 9.
+
+### 8.4 Candle sequence entries (Y30, Y31, Y32, Y37) [CONFIRMED]
+- **CISD inside the HTF candle (Y32):** a C2 swing counts only if the LTF CISD prints before C2
+  closes; a C3 swing only if C3 closes beyond the CISD line. Late or missing = no setup.
+- **Entry in candle 2 (Y30):** allowed when C2 has swept C1's extreme with a small wick (under 25% of
+  its range so far, est.) and the LTF CISD prints while C2 is open; graded **one step lower** than a
+  C3 entry.
+- **Candle EQ (Y31):** C3 entries may use the 50% of C2; C4 entries the 50% of C3. ★ when it lines
+  up with the OTE band (7.4).
+- **Signal timing (Y37):** the signal fires when the LTF forms the **new protected swing** after the
+  CISD (7.1), not on the CISD itself, and only if TP1 is **at least 2R** away. Under 2R = no signal.
+
+### 8.5 Filters (Y26, Y29, Y33, Y34, Y38) [CONFIRMED]
+- **Dealing range (Y26):** HTF swing high to swing low of the current C1–C3 leg; a long above its 50%
+  or a short below it gets a warning and no signal (alert only).
+- **Built 2026-12-29 (step 8):** the dealing range primitive = the latest known swing high and low
+  (H4 swings on intraday charts) and their 50%; the C1-C3 leg version is wired in step 9. The bias
+  line = yesterday's (H + L) / 2 from Deriv's D1 with the Sunday candle merged into Monday, with the
+  first H1 close above and below it each day. The Asia rule and the London-reversal label need the CRT
+  candles and CISD, so they move to step 9.
+- **Built 2026-12-29 (step 9):** dealing range = C1's candle to the last formation candle, high to
+  low, and its 50%. Blocker (b) = the nearest liquidity level beyond price in the trade's direction,
+  known when the setup started, was taken before entry; blocker (c) = the target was already reached
+  that (UTC) day. Asia rule = the day is the D1 C3 of a D1 C2 closure in the same direction. London
+  reversal (est.) = London (02:00–05:00 NY) took the previous day's high or low, a CISD the other way
+  printed inside London, and New York's 16:00 close is beyond London's close; labelled after the day.
+- **Asia (Y29):** Asia-session signals only when D1 is in C3 after a valid C2 closure; otherwise
+  alert only. London-reversal days (London sweeps an HTF level, CISD, NY continues) are labelled.
+- **Relevant swing lookback (Y33):** the entry swing is picked from the last **3 candles** of the HTF
+  of the pair (7.12).
+- **Intraday bias line (Y34):** bull bias holds while H1 closes stay above yesterday's 50% (8.1
+  D1); a close below = bias invalidated, longs that day become alert only, and shorts to PDL are
+  allowed at normal grade. Bear: mirror.
+- **Continuation blockers (Y38):** no continuation signal when (a) the CISD formed inside a
+  consolidation (last 8 LTF candles inside a range under 1.5 × ATR, est.), (b) the nearest LTF draw
+  was already taken before entry, or (c) the HTF target (DOL) was already reached today.
+
+### 8.6 Stops, targets and exits (Y24, Y25, Y27, Y35, Y36) [CONFIRMED]
+- **Body stop (Y35):** the body/OB stop is allowed only when it is within 0.5 × ATR (est.) of the
+  swing stop; otherwise the swing stop is used.
+- **Fractal-model targets (Y36):** TP1 = HTF candle 1's far extreme; TP2 = the next HTF swing beyond.
+  Replaces how TP1 is picked for this model only; partials as in 4.3.
+- **Early / late entry (Y24):** entry in the first half of the HTF C3's time = early; second half =
+  late. On a late entry, TP1 is capped at the expected C3 close; the rest is held for C4.
+- **Time exit (Y25):** close at the end of HTF C3, unless C3 closes as an expansion candle (close in
+  its top/bottom 25%, est.), then at the end of C4. Whichever of time exit or price target comes first.
+- **ADR reach (Y27):** 5-day ADR (est.). Target within one ADR from today's low (bull) / high (bear)
+  → ★; outside → no ★ and the note "target outside ADR".
+
+### 8.7 Weekly profiles (Y28) [CONFIRMED as label]
+Classic expansion, midweek reversal, consolidation reversal, intraweek reversal, Thursday counter,
+TGIF; labelled daily from the 8.1 D1 candles, never blocking.
+**Built 2026-12-28 (step 7), thresholds est.:** classic = low Mon/Tue, high Wed or later; midweek =
+Mon–Tue wrong way, low Wed; intraweek = low Tue after a wrong-way run of ≥ half the range, closes in the
+top 20%; consolidation = Mon–Wed range ≤ half the week, Thu sweeps it, closes beyond the other side;
+Thursday counter = body ≤ 35% of the range, closes mid-range, Thu reverses a Mon–Wed trend; TGIF = low
+Mon/Tue, high Thu, Friday retraces 20–35%. Bear weeks mirror. "forming" until Wednesday. On Friday after a met weekly objective,
+a retrace of 20–30% of the week's range is a valid counter-trend target zone.
+
+### 8.8 Where each rule is built
+| Step | Rules |
+|---|---|
+| Phase 2 step 0 (data) | 8.1 (NY candles for the Phase 4 comparison) |
+| 4 Structure | 8.4 (CISD timing, new protected swing) |
+| 5 Order blocks | 8.2 |
+| 7 Liquidity | 8.5 lookback, 8.6 ADR, 8.7 |
+| 8 Sessions & zones | 8.3, 8.5 dealing range / Asia / bias line |
+| 9 CRT & confluence | 8.4 C2 entry / candle EQ, 8.6 early/late, 8.5 blockers |
+| Phase 3 / 4 | 8.6 stops, targets and time exit; every (est.) number |
