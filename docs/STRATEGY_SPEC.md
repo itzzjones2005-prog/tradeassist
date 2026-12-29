@@ -637,8 +637,9 @@ A CRT whose C1 is a multi-candle range. Listed as model **M1b** in 1.12.
 - **Accumulation (range):** ~~either the **Asia range** (20:00–00:00 NY) for the London/NY day, or~~
   **changed 2026-12-29 (your chart review): consolidation only**, a **detected consolidation**: ≥ 8 candles with high-to-low width ≤ 1.5 × the size unit
   (1.10), bounded by raw fractals.
-- **Manipulation:** price trades beyond one side of the range, **beyond the higher-TF candle's
-  open** in the opposite direction (below it for buys), then a candle meeting the 1.11
+- **Manipulation:** price trades beyond one side of the range ~~**beyond the higher-TF candle's
+  open** in the opposite direction (below it for buys)~~ (**changed 2026-12-29:** going beyond the
+  day's open is now a ★, not a requirement; Phase 4 compares), then a candle meeting the 1.11
   displacement rule closes back inside. No displacement back = breakout, no setup.
 - **Distribution:** TP1 = range midpoint, TP2 = opposite side, runner = liquidity beyond
   (checked against 7.6).

@@ -659,7 +659,8 @@ def amd_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, 
                       label="Distribution", label_below=True)]
         rows.append({"side": "bull" if up else "bear", "accumulation (UTC)": f"{fmt(r.range_start)} - {fmt(r.range_end)}",
                      "range high": r.range_high, "range low": r.range_low, "manipulation from (UTC)": fmt(r.sweep_at),
-                     "manipulation extreme": r.extreme, "back inside (UTC)": fmt(r.known_at),
+                     "manipulation extreme": r.extreme, "beyond day open ★": "yes" if r.beyond_open else "",
+                     "back inside (UTC)": fmt(r.known_at),
                      "distribution reached": r.dist_extreme, "TP1 (50%) hit": fmt(r.tp1_at),
                      "TP2 (other side) hit": fmt(r.tp2_at), "failed": fmt(r.failed_at)})
     layers = [Layer("AMD: accumulation, manipulation, distribution", [], rows, True, boxes)]
@@ -679,8 +680,8 @@ def amd_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, 
 
 
 AMD_NOTES = ("<b>AMD</b>: grey box = <b>accumulation</b> (a consolidation of at least 8 candles); orange = "
-             "<b>manipulation</b> (the false break out of it, beyond the day's open, until a displacement candle closes "
-             "back inside); green / red = <b>distribution</b> (the move the other way, to the furthest price reached "
+             "<b>manipulation</b> (the false break out of it, until a displacement candle closes back inside; ★ in "
+             "the table when it also went beyond the day's open); green / red = <b>distribution</b> (the move the other way, to the furthest price reached "
              "before a close back past the manipulation extreme). TP1 = the range's 50%, TP2 = the other side. "
              "<b>LR</b> = London-reversal day: London took the previous day's high or low, a CISD printed inside London, "
              "and New York closed beyond London's close (labelled after the day). The last table lists the days the "

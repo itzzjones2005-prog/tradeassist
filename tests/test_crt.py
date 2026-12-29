@@ -128,7 +128,7 @@ def test_amd_accumulation_manipulation_distribution():
     r = am.iloc[0]
     x = lambda k: df.index[30 + k]
     assert (r.source, r.direction, r.range_high, r.range_low) == ("consolidation", 1, 100.5, 99.5)
-    assert r.range_end == x(9) and r.sweep_at == x(10) and r.extreme == 98.8
+    assert r.range_end == x(9) and r.sweep_at == x(10) and r.extreme == 98.8 and r.beyond_open
     assert r.known_at == x(11) and r.dist_extreme == 101.8 and r.dist_end == x(13)
     assert r.tp1_at == x(11) and r.tp2_at == x(12) and pd.isna(r.failed_at)
 

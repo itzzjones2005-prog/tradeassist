@@ -19,8 +19,9 @@ finds the pieces.
   closes (C2 closure) or before C3 closes with C3 closing beyond its line (C3 closure). The C2 entry
   check (sweep wick under 25% of C2's range so far, est.) and the projection anchors (7.6) come
   with it.
-* AMD range CRT (7.3): a detected consolidation (accumulation), swept beyond the day's open
+* AMD range CRT (7.3): a detected consolidation (accumulation), a false break out of it
   (manipulation), then a displacement move back inside and the move the other way (distribution).
+  A manipulation that also went beyond the day's open is flagged `beyond_open` (a ★, not required).
 * Helpers: projections (7.6), early / late entry (8.6), the C1-C3 dealing range (8.5), continuation
   blockers (8.5), the Asia rule and London-reversal label (8.5), the next HTF swing (8.6 TP2).
 
@@ -399,7 +400,7 @@ def consolidations(df: pd.DataFrame, settings: CRTSettings = CRTSettings(), atr:
 def amd(df: pd.DataFrame, settings: CRTSettings = CRTSettings(), atr: pd.Series | None = None) -> pd.DataFrame:
     """AMD setups: accumulation = a detected consolidation, manipulation = the false break out of it,
     distribution = the move the other way. Columns: source, direction, range_high, range_low, range_mid,
-    range_start, range_end, day_open, sweep_at, extreme (protected swing), known_at / known_pos (the
+    range_start, range_end, day_open, beyond_open (★), sweep_at, extreme (protected swing), known_at / known_pos (the
     displacement candle closing back inside), tp1 (mid), tp2 (opposite side), and the distribution
     outcome: dist_extreme / dist_end (furthest price reached before a close back beyond the
     manipulation extreme, within `dist_max` candles), tp1_at, tp2_at, failed_at."""
@@ -427,9 +428,7 @@ def amd(df: pd.DataFrame, settings: CRTSettings = CRTSettings(), atr: pd.Series 
                 continue
             sp = e + k
             day_open = o[first_of_day[sp]]
-            beyond_open = l[sp] < day_open if d == 1 else h[sp] > day_open
-            if not beyond_open:
-                continue
+            beyond_open = bool(l[sp] < day_open if d == 1 else h[sp] > day_open)   # ★ only (2026-12-29)
             if _first((c[e:sp] > rh) if d == 1 else (c[e:sp] < rl), 0) >= 0:   # left the other way first
                 continue
             back = np.flatnonzero((ddir == d) & (dpos >= sp) & (dpos < end))
@@ -448,11 +447,11 @@ def amd(df: pd.DataFrame, settings: CRTSettings = CRTSettings(), atr: pd.Series 
             t = lambda k0: idx[kp + k0] if k0 >= 0 else pd.NaT
             hit1 = _first((h[kp:seg.stop] >= mid) if d == 1 else (l[kp:seg.stop] <= mid), 0)
             hit2 = _first((h[kp:seg.stop] >= tp2) if d == 1 else (l[kp:seg.stop] <= tp2), 0)
-            rows.append([src, d, rh, rl, mid, start, idx[last], day_open, idx[sp], ext, idx[kp], kp, mid, tp2,
+            rows.append([src, d, rh, rl, mid, start, idx[last], day_open, beyond_open, idx[sp], ext, idx[kp], kp, mid, tp2,
                          dext, idx[dp], t(hit1), t(hit2), idx[kp + 1 + bad] if bad >= 0 else pd.NaT])
             break
     out = pd.DataFrame(rows, columns=["source", "direction", "range_high", "range_low", "range_mid", "range_start",
-                                      "range_end", "day_open", "sweep_at", "extreme", "known_at", "known_pos",
+                                      "range_end", "day_open", "beyond_open", "sweep_at", "extreme", "known_at", "known_pos",
                                       "tp1", "tp2", "dist_extreme", "dist_end", "tp1_at", "tp2_at", "failed_at"])
     for col in ("range_start", "range_end", "sweep_at", "known_at", "dist_end", "tp1_at", "tp2_at", "failed_at"):
         out[col] = pd.to_datetime(out[col], utc=True)
