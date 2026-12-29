@@ -133,6 +133,15 @@ candle there is skipped. US500 is used as an index partner where listed.
 | **A** | B + lower-TF confirmation |
 | **A+** | A + SMT divergence + full W1 → D1 → H4 alignment |
 
+**Built 2026-12-29 (Phase 3 step 3, `strategy/crt_model.py`):** a formation is graded when it is known
+(C2's close; C3's for a C3 closure), with the bias of that moment. In the bias = setup; weekly against,
+against D1 or with H4 against D1 = alert; no context / waiting / the D1 way while H4 broke against it
+= skipped. A = a lower-TF CISD in time (8.4). AMD: the displacement close back inside counts as its
+confirmation (grade A); no SMT for a range yet, so AMD can't reach A+. The 50% hold check (E) is
+recorded when the next candle closes (`downgraded at`); the grade sent is the one known at the time.
+On Sep–Dec 2026 about 2 A / A+ setups a week on EURUSD H4 (31 of 177 formations; TP2 reached 71% vs
+56% for the alerts: early counts, not a backtest).
+
 **D. Candle 4: continuation check** [CONFIRMED]
 C4 tells us whether the expansion continues or the move is done.
 - *Continuation:* C4 closes beyond C3's close in the trade direction.
@@ -146,6 +155,12 @@ For extra edge, each candle in the sequence should close on the correct side of 
 
 **F. Edge boosters** [CONFIRMED as bonuses, not requirements]
 They never change the grade; they rank setups *within* a grade, shown as stars (e.g. **A ★★**).
+**Built 2026-12-29 (step 3):** stars applied now: C2 past 50%, key level (FVG / IFVG / OB family /
+breaker / S&D / S/R on the structure TF, known before C2 opened, that C2's sweep wick traded into),
+round number, RSI then MFI at the sweep (confirmation TF; divergence vs the lowest low / highest high of
+the 30 candles before C2), PSP, killzone and 7-hour profile at the CISD, and the CISD level vs the
+midnight open (indices also 08:30). OTE, projection band, candle EQ, the displacement FVG and SOT need
+the entry: step 5. Premium / discount extreme isn't used as a key level yet.
 1. **C2 closes beyond C1's midpoint**: above it in bullish, below it in bearish.
 2. **Sweep into a key level / PD array** on the higher timeframe: order block, FVG, IFVG, volume imbalance or opening gap (2.4), breaker, premium/discount extreme, S/R level or S&D zone (pending 1.12).
 3. **Sweep at a psychological level** [CONFIRMED]: within 0.1 × ATR(14) of a round number.

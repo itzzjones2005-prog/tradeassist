@@ -733,13 +733,71 @@ BIAS_NOTES = ("<b>Strips at the bottom</b>, known only once each timeframe's can
               "or H4 neutral = waiting). The table lists every change and what set each timeframe.")
 
 
+def setup_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
+    from .strategy import crt_model as cm
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    inp = cm.Inputs.load(store, symbol, tf.value, a, b)
+    amd = tf.minutes < 60
+    sigs, tab = (cm.amd_setups if amd else cm.crt_setups)(inp, a, b)
+    step = pd.Timedelta(minutes=tf.minutes)
+    good, alerts, weak, rows = [], [], [], []
+    by_time = {}
+    for s in sigs:
+        up = s.side > 0
+        t = s.known_at - step                     # marker on the formation's last candle
+        if s.alert_only and s.grade < cm.Grade.A:
+            weak.append(Marker(t, "belowBar" if up else "aboveBar", "#9e9e9e", "circle", "B"))
+        elif s.alert_only:
+            alerts.append(Marker(t, "belowBar" if up else "aboveBar", "#fb8c00",
+                                 "arrowUp" if up else "arrowDown", s.label))
+        else:
+            good.append(Marker(t, "belowBar" if up else "aboveBar", "#00897b" if up else "#d81b60",
+                               "arrowUp" if up else "arrowDown", s.label))
+            by_time[s.known_at] = s
+        rows.append({"known (UTC)": fmt(s.known_at), "model": s.model, "side": "buy" if up else "sell",
+                     "grade": s.label, "result": ("alert: " + s.alert_reason) if s.alert_only else "SETUP",
+                     "TP1": s.tp1, "TP2": s.tp2, "stars": "; ".join(s.stars), "warnings": "; ".join(s.warnings),
+                     "reasons": " | ".join(s.reasons)})
+    rows = rows[::-1]                             # newest first
+    layers = [Layer("Setups (A / A+, in the bias)", good, [r for r in rows if r["result"] == "SETUP"], True),
+              Layer("Alerts (counter-trend, weekly against, against the 7-hour profile)", alerts,
+                    [r for r in rows if r["result"].startswith("alert") and not r["grade"].startswith("B")], False),
+              Layer("Grade B (no CISD in time: alert only)", weak, [r for r in rows if r["grade"].startswith("B")], False)]
+    boxes = []
+    if by_time and len(tab):
+        t = max(by_time)
+        r = tab[tab["known (UTC)"] == t].iloc[-1]
+        end = r["failed"] if pd.notna(r["failed"]) else (r["TP2 hit"] if pd.notna(r["TP2 hit"]) else df.index[-1])
+        end = max(end, t + 6 * step)
+        s0 = r["range_start"] if amd else r["c1_time"]
+        if amd:
+            boxes.append(Box(r["range_start"], r["range_end"], r["range_high"], r["range_low"], "#78909c",
+                             label="Accumulation", label_below=True))
+        boxes += [Box(s0, end, r["protected"], r["protected"], "#e53935", fill=False, dashed=True, label="protected"),
+                  Box(s0, end, r["TP1"], r["TP1"], "#616161", fill=False, label="TP1"),
+                  Box(s0, end, r["TP2"], r["TP2"], "#616161", fill=False, label="TP2")]
+    layers.append(Layer("Most recent setup: protected swing, TP1, TP2", [], [], True, boxes))
+    return _clip(layers, a, b)
+
+
+SETUP_NOTES = ("<b>Setups</b> (green / red arrows) = CRT, C3-closure or AMD formations in the bias direction, graded "
+               "<b>B</b> (valid CRT, no conflict), <b>A</b> (+ a lower-timeframe CISD in time) or <b>A+</b> (+ SMT and full "
+               "W1-D1-H4 alignment); stars rank them inside a grade (the table lists each one). Only A and A+ count. "
+               "<b>Alerts</b> (orange, off by default): counter-trend, weekly against (your call: check the entries "
+               "yourself) or against today's 7-hour profile in New York. <b>Grade B</b> (grey dots, off): no CISD in time. "
+               "Lines: the most recent setup's protected swing (red dashed), TP1 and TP2. Entries, stops, the 2R check "
+               "and the filters come in steps 5 and 6; the table's 'no key level' warning stays until Phase 4 decides "
+               "whether a key level is required (7.2). The arrow sits on the formation's last candle; the setup is known "
+               "when that candle closes.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("symbol")
     ap.add_argument("timeframe")
     ap.add_argument("start", help="first day shown, e.g. 2026-11-02")
     ap.add_argument("end", help="day after the last day shown, e.g. 2026-11-07")
-    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity", "sessions", "crt", "amd", "bias"], default="swings", help="what to mark up")
+    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity", "sessions", "crt", "amd", "bias", "setups"], default="swings", help="what to mark up")
     args = ap.parse_args(argv)
     tf = Timeframe.parse(args.timeframe)
     s = load_settings()
@@ -762,6 +820,8 @@ def main(argv=None) -> int:
         layers, notes, what = crt_layers(df[df.index < b], a, b, args.symbol, store, tf), CRT_NOTES, "CRT"
     elif args.show == "bias":
         layers, notes, what = bias_layers(df[df.index < b], a, b, args.symbol, store, tf), BIAS_NOTES, "higher-timeframe bias"
+    elif args.show == "setups":
+        layers, notes, what = setup_layers(df[df.index < b], a, b, args.symbol, store, tf), SETUP_NOTES, "graded setups"
     elif args.show == "amd":
         layers, notes, what = amd_layers(df[df.index < b], a, b, args.symbol, store, tf), AMD_NOTES, "AMD and London reversals"
     elif args.show == "sessions":
