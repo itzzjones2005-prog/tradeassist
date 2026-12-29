@@ -688,13 +688,57 @@ AMD_NOTES = ("<b>AMD</b>: grey box = <b>accumulation</b> (a consolidation of at 
              "Asia rule allows signals. The consolidation rule uses 1.5 x the swing size unit (ATR-based, spec 7.3).")
 
 
+BIAS_COLOURS = {1: "#26a69a", -1: "#ef5350", 0: "#bdbdbd"}
+STATE_COLOURS = {"full alignment": None, "weekly neutral": None, "weekly against": "#fb8c00",
+                 "counter-trend": "#fb8c00", "waiting for H4": "#bdbdbd", "no context": "#bdbdbd"}
+
+
+def bias_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
+    from .strategy import bias as biasm
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    load = lambda name, days: store.load(symbol, Timeframe.parse(name), start=a - pd.Timedelta(days=days), end=b)
+    view = df[(df.index >= a) & (df.index < b)]
+    bz = biasm.htf_bias(view.index, load("W1", 900), load("D1", 250), load("H4", 60))
+    step = pd.Timedelta(minutes=tf.minutes)
+    boxes, rows = [], []
+    side = {1: "bull", -1: "bear", 0: "neutral"}
+
+    def runs(values):
+        key = (values != values.shift()).cumsum()
+        for _, g in values.groupby(key, sort=False):
+            yield g.index[0], g.index[-1], g.iloc[0]
+
+    for row, col in ((1, "h4"), (2, "d1"), (3, "w1")):
+        for s0, s1, v in runs(bz[col]):
+            boxes.append(Box(s0, s1, 0, 0, BIAS_COLOURS[int(v)], strip=row, label=col.upper()))
+    for s0, s1, st in runs(bz.state):
+        d = int(bz.direction.at[s0])
+        colr = STATE_COLOURS[st] or BIAS_COLOURS[d]
+        boxes.append(Box(s0, s1, 0, 0, colr, strip=0, label="bias"))
+        r = bz.loc[s0]
+        rows.append({"from (UTC)": fmt(s0), "to (UTC)": fmt(s1 + step), "state": st, "trade side": side[d],
+                     "W1": f"{side[int(r.w1)]} ({r.w1_source})" if r.w1 else "neutral",
+                     "D1": f"{side[int(r.d1)]} ({r.d1_source})" if r.d1 else "neutral",
+                     "H4": f"{side[int(r.h4)]} ({r.h4_source})" if r.h4 else "neutral"})
+    return [Layer("Bias strips (bottom: bias, H4, D1, W1)", [], rows, True, boxes)]
+
+
+BIAS_NOTES = ("<b>Strips at the bottom</b>, known only once each timeframe's candle has closed: <b>W1 / D1 / H4</b> "
+              "green = bullish, red = bearish, grey = neutral. Each timeframe's direction = its most recent "
+              "<b>active CRT</b> (not failed, TP2 not reached), else its last <b>BOS / CHoCH</b> while it holds (a body close "
+              "back beyond the swing the break came from cancels it), else neutral. <b>bias</b> = the combination: "
+              "green / red = signals allowed that way (full alignment, or W1 neutral); <b>orange</b> = alert only (W1 against "
+              "D1 and H4, or H4 against D1: shown with entries for you to judge); grey = no trade (D1 neutral = no context, "
+              "or H4 neutral = waiting). The table lists every change and what set each timeframe.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("symbol")
     ap.add_argument("timeframe")
     ap.add_argument("start", help="first day shown, e.g. 2026-11-02")
     ap.add_argument("end", help="day after the last day shown, e.g. 2026-11-07")
-    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity", "sessions", "crt", "amd"], default="swings", help="what to mark up")
+    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity", "sessions", "crt", "amd", "bias"], default="swings", help="what to mark up")
     args = ap.parse_args(argv)
     tf = Timeframe.parse(args.timeframe)
     s = load_settings()
@@ -715,6 +759,8 @@ def main(argv=None) -> int:
                                "liquidity levels")
     elif args.show == "crt":
         layers, notes, what = crt_layers(df[df.index < b], a, b, args.symbol, store, tf), CRT_NOTES, "CRT"
+    elif args.show == "bias":
+        layers, notes, what = bias_layers(df[df.index < b], a, b, args.symbol, store, tf), BIAS_NOTES, "higher-timeframe bias"
     elif args.show == "amd":
         layers, notes, what = amd_layers(df[df.index < b], a, b, args.symbol, store, tf), AMD_NOTES, "AMD and London reversals"
     elif args.show == "sessions":
@@ -734,7 +780,8 @@ def main(argv=None) -> int:
                  "before that candle closes.")
     suffix = "" if args.show == "swings" else f"_{args.show}"
     out = ROOT / "data" / "charts" / f"{args.symbol}_{tf.value}_{a:%Y-%m-%d}_{b:%Y-%m-%d}{suffix}.html"
-    save(chart_html(view, f"{args.symbol} {tf.value}: {what}, {a:%d %b} - {b:%d %b %Y}", layers, notes), out)
+    save(chart_html(view, f"{args.symbol} {tf.value}: {what}, {a:%d %b} - {b:%d %b %Y}", layers, notes,
+                    bottom_margin=0.3 if args.show == "bias" else 0.1), out)
     print(out)
     return 0
 

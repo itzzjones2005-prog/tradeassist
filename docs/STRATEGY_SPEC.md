@@ -45,6 +45,13 @@ Default: when W1/D1/H4 disagree, **wait for the lower timeframe to realign** wit
 - **Exceptions** [CONFIRMED]:
   - *Weekly neutral:* W1 has no active CRT or clear direction while D1 and H4 agree → allowed (normal grading, 1.7 C).
   - *Counter-trend setups* (lower TF against the higher TF): **alert only**. Shown for information, never counted as a signal, never traded by the system.
+- **Changed 2026-12-29 (your call):** W1 against D1 and H4 no longer means "wait": the setup is sent
+  as an **alert with its entries**, for you to judge, since intraday trades often run against the week.
+- **Built 2026-12-29 (Phase 3 step 2, `strategy/bias.py`):** each timeframe's direction = its most
+  recent active CRT (not failed, TP2 not reached), else its last BOS / CHoCH while it holds (a body
+  close back beyond the swing the break came from cancels it), else neutral; used only once its
+  candle has closed. D1 neutral = no context; H4 neutral = wait; H4 against D1 = counter-trend
+  (alert only). Review chart `--show bias`.
 - **No clear context = no trade** [CONFIRMED, from book review P6]: if the structure TF has no clear bias (no active CRT, no clear BOS / CHoCH), the symbol is marked **"no context"** and skipped; the scanner moves on. Don't force a reading.
 
 ### 1.5 Candle Range Theory (CRT)
