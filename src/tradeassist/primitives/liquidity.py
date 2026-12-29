@@ -127,14 +127,15 @@ def period_levels(df: pd.DataFrame, d1: pd.DataFrame, w1: pd.DataFrame) -> pd.Da
     return _frame(rows, df)
 
 
-def session_levels(df: pd.DataFrame) -> pd.DataFrame:
-    """Asia / London / New York session highs and lows (New York time). Intraday candles only."""
+def session_levels(df: pd.DataFrame, sessions: dict | None = None) -> pd.DataFrame:
+    """Asia / London / New York session highs and lows (New York time). Intraday candles only.
+    `sessions` = {name: (start, end) in New York minutes}; the killzones (step 8) pass their own."""
     ny = df.index.tz_convert(NY)
     mins = np.asarray(ny.hour * 60 + ny.minute)
     date = np.asarray(ny.normalize().tz_localize(None))
     h, l = df.high.to_numpy(float), df.low.to_numpy(float)
     rows = []
-    for name, (a, b) in SESSIONS.items():
+    for name, (a, b) in (SESSIONS if sessions is None else sessions).items():
         inside = (mins >= a) & (mins < b)
         pos = np.flatnonzero(inside)
         if not len(pos):

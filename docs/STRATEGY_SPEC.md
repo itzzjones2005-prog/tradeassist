@@ -652,6 +652,10 @@ A CRT whose C1 is a multi-candle range. Listed as model **M1b** in 1.12.
   retrace's extreme → the next minor extreme) is allowed.
 - **[PHASE 4 TEST]:** 0.705 vs 0.62 vs the old FVG-near-edge entry vs "wait for a lower-TF CISD
   inside the zone" (7.5).
+- **Built 2026-12-29 (step 8):** "fixed once a candle closes back against it" = a candle closes
+  beyond the low (bull leg) of the candle that made the extreme (est.). The leg ends if the anchor is
+  closed through, or price makes a new extreme before reaching the zone (a new leg then starts in
+  step 9). Which swing anchors a setup's leg is chosen in step 9.
 
 ### 7.5 Refined entry (Y2) [PHASE 4 TEST]
 After the lower-TF confirmation, the confirmation TF becomes the structure TF. Wait for a retrace
@@ -716,6 +720,12 @@ Each day is labelled on the alert:
 - **★:** New York setups in the profile's direction. Setups against an active profile are **alert
   only**. **[PHASE 4 TEST]:** the profile as a requirement for NY trades.
 - **Midnight open (00:00 NY) ★:** longs entered below it, shorts above it.
+- **Built 2026-12-29 (step 8), thresholds est.:** profiles are labelled once the 01:00 candle closes
+  (08:00). Bull 18 reversal = the 18:00 candle holds the low and the 01:00 candle closes above the
+  18:00 candle's body; bull 01 reversal = the 01:00 candle trades below the 18:00 low and closes up,
+  above the 18:00 candle's 50%; bull 08 reversal (labelled at 15:00) = the 08:00 candle makes the
+  day's low and closes up, above the 01:00 close. Bear mirrors. New York for the invalidation check =
+  08:00-15:00. On Nov-Dec 2026 about 2 days in 3 get an 18 or 01 profile.
 
 ### 7.11 Killzones per market (Y11) [CONFIRMED] — replaces the ★ windows in 5.1
 | Window (NY time) | Forex and gold | Indices (US30, NAS100) |
@@ -730,6 +740,9 @@ Each day is labelled on the alert:
 - At most **one** killzone ★ per setup (windows don't stack). Valid setups still trigger at any time.
 - The 08:30 open is drawn on index charts. Every window's high/low is a DOL level (1.9).
 - Gold uses the forex times; **[PHASE 4 TEST]** 08:30–11:00 for gold. Results reported per window.
+- **Built 2026-12-29 (step 8):** a candle is in a window if it opens inside it. Where windows overlap
+  the ★ goes to the most specific: Silver Bullet, then the others. US500 is treated as an index;
+  DXY and silver use the forex times.
 
 ### 7.12 Timeframe pairs and the stronger asset (Y17) [CONFIRMED]
 - **Added pairs** (to 1.7 A): 7h → M15 (the 08:00 candle, before 09:30), H1 → M5, M30 → M3,
@@ -778,6 +791,8 @@ review charts and in Phase 4.
 ### 8.3 Time-level opens (Y23) [CONFIRMED as ★]
 Lines at 18:00, 00:00, 02:00, 08:30, 10:00 NY, plus 09:30 for US30/NAS100. Long below the 00:00 open
 (indices: or the 08:30 open) = discount ★; short above = premium ★. At most one ★ from this rule.
+**Built 2026-12-29 (step 8):** the price is the open of the candle opening at that minute (from M1
+when the chart's candles don't open there); a line lasts until 17:00 NY. The ★ is applied in step 9.
 
 ### 8.4 Candle sequence entries (Y30, Y31, Y32, Y37) [CONFIRMED]
 - **CISD inside the HTF candle (Y32):** a C2 swing counts only if the LTF CISD prints before C2
@@ -793,6 +808,11 @@ Lines at 18:00, 00:00, 02:00, 08:30, 10:00 NY, plus 09:30 for US30/NAS100. Long 
 ### 8.5 Filters (Y26, Y29, Y33, Y34, Y38) [CONFIRMED]
 - **Dealing range (Y26):** HTF swing high to swing low of the current C1–C3 leg; a long above its 50%
   or a short below it gets a warning and no signal (alert only).
+- **Built 2026-12-29 (step 8):** the dealing range primitive = the latest known swing high and low
+  (H4 swings on intraday charts) and their 50%; the C1-C3 leg version is wired in step 9. The bias
+  line = yesterday's (H + L) / 2 from Deriv's D1 with the Sunday candle merged into Monday, with the
+  first H1 close above and below it each day. The Asia rule and the London-reversal label need the CRT
+  candles and CISD, so they move to step 9.
 - **Asia (Y29):** Asia-session signals only when D1 is in C3 after a valid C2 closure; otherwise
   alert only. London-reversal days (London sweeps an HTF level, CISD, NY continues) are labelled.
 - **Relevant swing lookback (Y33):** the entry swing is picked from the last **3 candles** of the HTF

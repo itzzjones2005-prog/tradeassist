@@ -6,6 +6,7 @@
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show blocks  (step 5)
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show zones   (step 6)
     python -m tradeassist.review_chart EURUSD M15 2026-11-02 2026-11-07 --show liquidity  (step 7)
+    python -m tradeassist.review_chart EURUSD M15 2026-11-02 2026-11-07 --show sessions   (step 8)
 
 Writes data/charts/<SYMBOL>_<TF>_<from>_<to>.html. Primitives are computed on a
 long run of history before the window (so ATR and swings are warmed up), then
@@ -16,6 +17,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+import numpy as np
 import pandas as pd
 
 from .config import ROOT, load_settings
@@ -26,6 +28,8 @@ from .primitives.fvg import zones
 from .primitives.structure import market_structure
 from .primitives.blocks import blocks
 from .primitives import liquidity as liq
+from .primitives import sessions as ses
+from .primitives.swings import swings as sized_swings
 from .primitives.sd import sd_zones
 from .primitives.sr import sr_zones
 from .primitives.swings import SwingSettings, swings
@@ -412,13 +416,143 @@ LIQ_NOTES = ("Lines are liquidity levels; each runs from when it became known un
              "ATR is used only as the 'how close' tolerance.")
 
 
+KZ_COLORS = {"london": "#1565c0", "ny am": "#2e7d32", "london close": "#ef6c00", "ny pm": "#00897b",
+             "silver bullet": "#c62828", "asia": "#9e9e9e"}
+OPEN_COLORS = {"midnight open": "#000000", "18:00 open": "#6a1b9a", "02:00 open": "#5d4037",
+               "08:30 open": "#1565c0", "09:30 open": "#00838f", "10:00 open": "#ef6c00"}
+
+
+def session_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    last = df.index[-1]
+    m1 = store.load(symbol, Timeframe.parse("M1"), start=a - pd.Timedelta(days=1), end=b) if tf.minutes > 15 else None
+    h1 = df if tf.minutes == 60 else store.load(symbol, Timeframe.parse("H1"), start=a - pd.Timedelta(days=10), end=b)
+    d1 = store.load(symbol, Timeframe.parse("D1"), start=a - pd.Timedelta(days=20), end=b)
+    layers = []
+
+    # killzones: one box per window, its high to its low
+    kl = ses.killzone_levels(df, symbol)
+    kl = kl[(kl.start >= a) & (kl.start < b)]
+    for name, on in (("london", True), ("ny am", True), ("london close", False), ("ny pm", False),
+                     ("silver bullet", False), ("asia", False)):
+        part = kl[kl.kind.str.startswith(name + " ")]
+        boxes, rows = [], []
+        for start, g in part.groupby("start"):
+            hi, lo = g[g.side == "high"].iloc[0], g[g.side == "low"].iloc[0]
+            boxes.append(Box(start, hi.known_at, hi.price, lo.price, KZ_COLORS[name], dashed=name == "silver bullet"))
+            rows.append({"window": name, "from (UTC)": fmt(start), "high": hi.price, "low": lo.price,
+                         "high taken": fmt(hi.taken_at), "low taken": fmt(lo.taken_at)})
+        if boxes:
+            star = "" if name == "asia" else " ★"
+            layers.append(Layer(f"Killzone: {name}{star}", [], rows, on, boxes))
+
+    # time-level opens
+    op = ses.time_opens(df, symbol, m1)
+    op = op[(op.time < b) & (op.end > a)]
+    for kind, color in OPEN_COLORS.items():
+        part = op[op.kind == kind]
+        if part.empty:
+            continue
+        boxes = [Box(r.time, min(r.end, last), r.price, r.price, color, dashed=kind != "midnight open")
+                 for r in part.itertuples()]
+        marks = [Marker(df.index[min(r.known_pos, len(df) - 1)], "aboveBar", color, "square", kind.replace(" open", ""))
+                 for r in part.itertuples()]
+        rows = [{"open": kind, "time (UTC)": fmt(r.time), "price": r.price} for r in part.itertuples()]
+        layers.append(Layer(f"Open: {kind}", marks, rows, kind == "midnight open", boxes))
+
+    # 7-hour candles and the daily profile
+    c7 = ses.seven_hour(h1)
+    dp = ses.daily_profile(c7, df)
+    c7 = c7[(c7.index >= a) & (c7.index < b)]
+    c7_boxes = [Box(t, min(r.end, last), r.high, r.low, {"18": "#9e9e9e", "01": "#1565c0", "08": "#2e7d32"}[r.block])
+                for t, r in c7.iterrows()]
+    layers.append(Layer("7-hour candles (18:00 grey, 01:00 blue, 08:00 green)", [], [], False, c7_boxes))
+    boxes, marks, rows = [], [], []
+    for day, r in dp.iterrows():
+        if not (a <= r.known_at < b):
+            continue
+        tag = r.profile if r.direction == 0 else f"{r.profile} ({'bull' if r.direction > 0 else 'bear'})"
+        if r.direction:
+            marks.append(Marker(r.known_at, "belowBar" if r.direction > 0 else "aboveBar",
+                                "#00897b" if r.direction > 0 else "#d81b60",
+                                "arrowUp" if r.direction > 0 else "arrowDown", tag.replace(" reversal", "R")))
+        if pd.notna(r.line):
+            boxes.append(Box(r.known_at, min(r.known_at + pd.Timedelta(hours=7), last), r.line, r.line, "#d81b60", dashed=True))
+        rows.append({"NY day": f"{day:%a %d %b}", "profile": tag, "labelled (UTC)": fmt(r.known_at),
+                     "invalidation line": "" if pd.isna(r.line) else round(r.line, 5),
+                     "invalidated": fmt(r.invalidated_at)})
+    layers.append(Layer("Daily profile (arrow at 08:00, dashed = New York must hold)", marks, rows, True, boxes))
+
+    # OTE legs from each structure break (the move's origin swing to its extreme)
+    st = market_structure(df)
+    br = st.breaks[(st.breaks.known_at >= a) & (st.breaks.known_at < b)]
+    boxes, rows = [], []
+    for r in br.itertuples():
+        ap = int(df.index.get_indexer([r.origin_time])[0])
+        leg = ses.ote_leg(df, ap, r.direction)
+        if leg is None or leg["fixed_at"] >= b:
+            continue
+        lv = leg["levels"]
+        end = leg["ended_at"] if pd.notna(leg["ended_at"]) else last
+        end = min(end, df.index[min(leg["fixed_pos"] + 60, len(df) - 1)])
+        color = "#00897b" if r.direction > 0 else "#d81b60"
+        boxes.append(Box(leg["fixed_at"], end, max(lv[0.62], lv[0.79]), min(lv[0.62], lv[0.79]), color, mid=lv[0.705]))
+        boxes.append(Box(leg["fixed_at"], end, lv[0.5], lv[0.5], "#757575", dashed=True))
+        rows.append({"leg": "bull" if r.direction > 0 else "bear", "from (UTC)": fmt(leg["anchor_time"]),
+                     "anchor": leg["anchor"], "extreme": leg["extreme"], "fixed": fmt(leg["fixed_at"]),
+                     "0.705": round(lv[0.705], 5), "zone reached": fmt(leg["zone_at"]),
+                     "0.705 reached": fmt(leg["ote_705_at"]), "ended": fmt(leg["ended_at"]), "why": leg["end_reason"]})
+    layers.append(Layer("OTE zones (0.62-0.79, middle line 0.705; grey = 0.5)", [], rows, False, boxes))
+
+    # dealing range from the higher timeframe's swings
+    htf = Timeframe.parse("H4" if tf.minutes < 240 else "D1")
+    hd = store.load(symbol, htf, start=a - pd.Timedelta(days=200), end=b)
+    dr = ses.dealing_range(df.index, sized_swings(hd)).loc[a:b]
+    boxes, seg_start = [], None
+    vals = dr.equilibrium.to_numpy()
+    for i in range(len(dr)):
+        if seg_start is None:
+            seg_start = i
+        if i == len(dr) - 1 or vals[i + 1] != vals[i]:
+            if not np.isnan(vals[i]):
+                boxes.append(Box(dr.index[seg_start], dr.index[i], vals[i], vals[i], "#455a64", dashed=True))
+            seg_start = None
+    layers.append(Layer(f"Dealing range 50% ({htf.value} swings; above = premium)", [], [], False, boxes))
+
+    # yesterday's 50% bias line
+    bl = ses.bias_line(h1, d1)
+    bl = bl[(bl.known_at < b) & (bl.end.isna() | (bl.end > a))]
+    boxes = [Box(r.known_at, min(r.end, last) if pd.notna(r.end) else last, r.level, r.level, "#8e24aa")
+             for r in bl.itertuples()]
+    rows = [{"day": f"{d:%a %d %b}", "yesterday's 50%": round(r.level, 5), "first H1 close above": fmt(r.first_close_above),
+             "first H1 close below": fmt(r.first_close_below)} for d, r in bl.iterrows()]
+    layers.append(Layer("Yesterday's 50% (bias line)", [], rows, True, boxes))
+    for ly in layers:                      # keep everything inside the week shown
+        ly.boxes = [Box(max(x.start, a), x.end, x.top, x.bottom, x.color, x.mid, x.dashed)
+                    for x in ly.boxes if x.end > a and x.start < b]
+        ly.markers = [m for m in ly.markers if a <= m.time < b]
+    return layers
+
+
+SESSION_NOTES = ("All times of day are New York time; candles are Deriv's. <b>Killzone boxes</b> span each window "
+                 "from its high to its low (blue London, green NY AM, orange London close, teal NY PM for indices, "
+                 "dashed red Silver Bullet 10:00-11:00); a setup gets at most one killzone ★. <b>Opens</b>: lines from "
+                 "the open price at 18:00, midnight, 02:00, 08:30, 10:00 (and 09:30 on indices) until 17:00. "
+                 "<b>Daily profile</b> arrow at 08:00 (tick <i>7-hour candles</i> to see them): "
+                 "18R / 01R = 18:00 or 01:00 reversal, NY should continue; the dashed pink line is the 01:00 candle's "
+                 "50% that New York must hold. 08R is labelled after the fact (15:00). <b>OTE</b>: after each structure "
+                 "break, the 0.62-0.79 retrace of the move (middle line 0.705, grey dashed 0.5). <b>Purple line</b>: "
+                 "yesterday's 50%; the table shows the first H1 close above / below it. Busier layers start unticked. "
+                 "No ATR is used in this step.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("symbol")
     ap.add_argument("timeframe")
     ap.add_argument("start", help="first day shown, e.g. 2026-11-02")
     ap.add_argument("end", help="day after the last day shown, e.g. 2026-11-07")
-    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity"], default="swings", help="what to mark up")
+    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity", "sessions"], default="swings", help="what to mark up")
     args = ap.parse_args(argv)
     tf = Timeframe.parse(args.timeframe)
     s = load_settings()
@@ -437,6 +571,9 @@ def main(argv=None) -> int:
     elif args.show == "liquidity":
         layers, notes, what = (liquidity_layers(df[df.index < b], a, b, args.symbol, store, tf), LIQ_NOTES,
                                "liquidity levels")
+    elif args.show == "sessions":
+        layers, notes, what = (session_layers(df[df.index < b], a, b, args.symbol, store, tf), SESSION_NOTES,
+                               "sessions, opens, profile, OTE")
     elif args.show == "zones":
         layers, notes, what = zone_layers(df[df.index < b], a, b), ZONE_NOTES, "support & resistance, supply & demand"
     elif args.show == "structure":

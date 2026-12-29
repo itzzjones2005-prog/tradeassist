@@ -156,8 +156,10 @@ layers.forEach((l, i) => {{
 }});
 redraw();
 chart.timeScale().fitContent();
-new ResizeObserver(() => chart.applyOptions({{ width: document.getElementById('chart').clientWidth }}))
-  .observe(document.getElementById('chart'));
+// Re-fit when the page settles (the width can change once the toggles and tables are laid out).
+new ResizeObserver(() => {{ chart.applyOptions({{ width: document.getElementById('chart').clientWidth }});
+  chart.timeScale().fitContent(); }}).observe(document.getElementById('chart'));
+window.addEventListener('load', () => setTimeout(() => chart.timeScale().fitContent(), 50));
 </script></body></html>"""
 
 
