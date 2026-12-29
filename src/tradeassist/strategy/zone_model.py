@@ -39,7 +39,8 @@ from ..primitives.liquidity import near_round
 from ..primitives.structure import cisd as find_cisd
 from ..primitives.swings import fractals
 from . import bias as biasm
-from .crt_model import SIDE, Inputs, _bias_gate, _rsi_mfi, ltf_name, time_stars
+from . import plan as planm
+from .crt_model import SIDE, Inputs, _bias_gate, _context, _rsi_mfi, ltf_name, plan_columns, time_stars
 from .signal import EngineSettings, Grade, Signal
 
 
@@ -115,7 +116,7 @@ def _load_ltf_partners(store, inp: Inputs, start, end) -> dict[str, pd.DataFrame
 
 
 def zone_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp, ltf_partners: dict | None = None,
-                settings: EngineSettings = EngineSettings(), models=("S&D", "S/R")) -> tuple[list[Signal], pd.DataFrame]:
+                settings: EngineSettings = EngineSettings(), models=("S&D", "S/R"), plan=True) -> tuple[list[Signal], pd.DataFrame]:
     """S/R and S&D setups on the zone timeframe `inp.stf`, known between start and end."""
     tf = Timeframe.parse(inp.stf)
     zstep = pd.Timedelta(minutes=tf.minutes)
@@ -139,6 +140,7 @@ def zone_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp, ltf_partner
     parts = ltf_partners or {}
     cache: dict = {}
     frs: dict = {}                  # fractals per frame, for the swing SMT
+    P = _context(plan, inp)
 
     def states(at):
         if at not in cache:
@@ -226,10 +228,17 @@ def zone_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp, ltf_partner
             alert, why = True, why_t
         sig = Signal(symbol=sym, side=d, model=model, structure_tf=inp.stf, confirm_tf=ltf_name(inp), known_at=t,
                      grade=grade, stars=stars, reasons=reasons, alert_only=alert, alert_reason=why if alert else "")
+        if P is not None:
+            zero = ltf.high.at[c.run_start] if d == 1 else ltf.low.at[c.run_start]
+            ctx = {"anchor_time": c.extreme_time, "start_time": c.known_at, "setup_at": t, "sweep_from": c.run_start,
+                   "proj": crtm.projection_levels(c.extreme, zero), "eq": None}
+            if not planm.attach(sig, P, ctx):
+                rows.append({**base, "result": "no signal: the OTE leg never formed (anchor broke first)"})
+                continue
         sig.check(settings)
         signals.append(sig)
-        rows.append({**base, "grade": str(grade), "stars": len(stars), "label": sig.label,
+        rows.append({**base, **plan_columns(sig), "grade": str(grade), "stars": len(sig.stars), "label": sig.label,
                      "result": ("alert: " + sig.alert_reason) if sig.alert_only else "setup",
-                     "star list": "; ".join(stars), "SMT": ", ".join(smt_with), "zone top": top, "zone bottom": bot,
+                     "star list": "; ".join(sig.stars), "SMT": ", ".join(smt_with), "zone top": top, "zone bottom": bot,
                      "run start": c.run_start, "extreme": c.extreme, "cisd level": c.level, "direction": d})
     return signals, pd.DataFrame(rows)

@@ -47,6 +47,7 @@ from ..primitives.indicators import rsi as _rsi
 from ..primitives.liquidity import daily_context, near_round
 from ..primitives.structure import cisd as find_cisd
 from . import bias as biasm
+from . import plan as planm
 from .signal import EngineSettings, Grade, Signal
 
 CONFIRM_TF = {"D1": "H1", "H4": "M15", "H1": "M5"}       # 1.7 A / 7.12 pairs used for the CISD
@@ -187,7 +188,7 @@ def _bias_gate(d: int, b: pd.Series) -> tuple[bool, bool, str]:
 
 
 def crt_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp,
-               settings: EngineSettings = EngineSettings()) -> tuple[list[Signal], pd.DataFrame]:
+               settings: EngineSettings = EngineSettings(), plan=True) -> tuple[list[Signal], pd.DataFrame]:
     """CRT and C3-closure setups known between start and end. Returns (signals, table): the table has
     one row per formation with how it was graded, including skipped ones."""
     tf = Timeframe.parse(inp.stf)
@@ -205,6 +206,7 @@ def crt_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp,
     a14 = _atr(df)
     rsi, mfi = _rsi(ltf.close), _mfi(ltf)
     zs = {"fvg": fvgm.zones(df), "blocks": blk.blocks(df), "sd": sdm.sd_zones(df), "sr": srm.sr_zones(df)}
+    P = _context(plan, inp)
     opens = ses.time_opens(ltf, sym)
     profiles = ses.daily_profile(ses.seven_hour(inp.h1), inp.h1) if len(inp.h1) else pd.DataFrame()
     days, _ = daily_context(inp.d1)
@@ -281,16 +283,45 @@ def crt_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp,
                      structure_tf=inp.stf, confirm_tf=ltf_name(inp), known_at=t, grade=grade,
                      stop=None, tp1=float(r.tp1), tp2=float(r.tp2), stars=stars, reasons=reasons,
                      warnings=warnings, alert_only=alert, alert_reason=why if alert else "")
+        if P is not None and confirmed:
+            w = ltf[(ltf.index >= r.c2_time) & (ltf.index < r.c2_time + step)]
+            if len(w):
+                anchor = w.low.idxmin() if d == 1 else w.high.idxmax()
+                last = df.loc[r.c2_time] if r.formation == "C2 closure" else df.loc[r.c3_time]
+                ctx = {"anchor_time": anchor, "start_time": conf["cisd_at"], "setup_at": t, "sweep_from": r.c2_time,
+                       "proj": conf["proj"], "eq": ((last.high + last.low) / 2,
+                                                    "C2's 50%" if r.formation == "C2 closure" else "C3's 50%"),
+                       "c3_time": r.c3_time if r.formation == "C2 closure" else r.c3_time, "htf_step": step,
+                       "formation": r.formation}
+                if not planm.attach(sig, P, ctx):
+                    rows.append({**base, "result": "no signal: the OTE leg never formed (anchor broke first)"})
+                    continue
         sig.check(settings)
         signals.append(sig)
-        rows.append({**base, "grade": str(grade), "stars": len(stars), "label": sig.label,
+        rows.append({**base, **plan_columns(sig), "grade": str(grade), "stars": len(sig.stars), "label": sig.label,
                      "result": ("alert: " + sig.alert_reason) if sig.alert_only else "setup",
-                     "LTF CISD": conf["cisd_at"], "SMT": smt_ok, "star list": "; ".join(stars),
-                     "warnings": "; ".join(warnings), "grade after 50% check": str(grade_after),
+                     "LTF CISD": conf["cisd_at"], "SMT": smt_ok, "star list": "; ".join(sig.stars),
+                     "warnings": "; ".join(sig.warnings), "grade after 50% check": str(grade_after),
                      "downgraded at": downgrade_at, "protected": r.protected, "TP1": r.tp1, "TP2": r.tp2,
                      "c1_time": r.c1_time, "c2_time": r.c2_time, "direction": d,
                      "TP1 hit": r.tp1_at, "TP2 hit": r.tp2_at, "failed": r.failed_at})
     return signals, pd.DataFrame(rows)
+
+
+def plan_columns(sig: Signal) -> dict:
+    """The trade plan as table columns."""
+    p = sig.plan or {}
+    return {"signal at": sig.known_at if p else pd.NaT, "entry": sig.entry, "entry type": sig.entry_type,
+            "stop": sig.stop, "runner": sig.runner, "RR to TP1": None if sig.rr_tp1 is None else round(sig.rr_tp1, 2),
+            "leg from": p.get("leg_from"), "leg to": p.get("leg_to"), "leg anchor": p.get("leg_anchor"),
+            "leg extreme": p.get("leg_extreme"), "filled at": p.get("filled_at"), "timing": p.get("timing", ""),
+            "time exit": p.get("time_exit"), "fallback RR": p.get("fallback_rr")}
+
+
+def _context(plan_arg, inp):
+    if plan_arg is False or plan_arg is None:
+        return None
+    return plan_arg if isinstance(plan_arg, planm.PlanContext) else planm.PlanContext.build(inp)
 
 
 def ltf_name(inp: Inputs) -> str:
@@ -298,7 +329,7 @@ def ltf_name(inp: Inputs) -> str:
 
 
 def amd_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp,
-               settings: EngineSettings = EngineSettings()) -> tuple[list[Signal], pd.DataFrame]:
+               settings: EngineSettings = EngineSettings(), plan=True) -> tuple[list[Signal], pd.DataFrame]:
     """AMD (M1b) on the structure TF itself. The displacement close back inside is its confirmation and
     forms the protected swing, so a valid AMD in the bias direction is grade A. No SMT check for a range
     yet, so A+ is not reachable (Phase 4 can add it)."""
@@ -313,6 +344,7 @@ def amd_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp,
     bz = biasm.htf_bias(moments, inp.w1, inp.d1, inp.h4).reset_index(drop=True)
     a14 = _atr(df)
     opens = ses.time_opens(df, sym)
+    P = _context(plan, inp)
     signals, rows = [], []
     for k, (_, r) in enumerate(am.iterrows()):
         d, t, b = int(r.direction), moments[k], bz.iloc[k]
@@ -342,11 +374,18 @@ def amd_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp,
         sig = Signal(symbol=sym, side=d, model="AMD", structure_tf=inp.stf, confirm_tf=inp.stf, known_at=t,
                      grade=Grade.A, tp1=float(r.tp1), tp2=float(r.tp2), stars=stars, reasons=reasons,
                      alert_only=alert, alert_reason=why if alert else "")
+        if P is not None:
+            w = df[(df.index >= r.sweep_at) & (df.index <= r.known_at)]
+            ctx = {"anchor_time": w.low.idxmin() if d == 1 else w.high.idxmax(), "start_time": r.known_at,
+                   "setup_at": t, "sweep_from": r.sweep_at, "proj": None, "eq": None}
+            if not planm.attach(sig, P, ctx):
+                rows.append({**base, "result": "no signal: the OTE leg never formed (anchor broke first)"})
+                continue
         sig.check(settings)
         signals.append(sig)
-        rows.append({**base, "grade": "A", "stars": len(stars), "label": sig.label,
+        rows.append({**base, **plan_columns(sig), "grade": "A", "stars": len(sig.stars), "label": sig.label,
                      "result": ("alert: " + sig.alert_reason) if sig.alert_only else "setup",
-                     "star list": "; ".join(stars), "protected": r.extreme, "TP1": r.tp1, "TP2": r.tp2,
+                     "star list": "; ".join(sig.stars), "protected": r.extreme, "TP1": r.tp1, "TP2": r.tp2,
                      "range_start": r.range_start, "range_end": r.range_end, "range_high": r.range_high,
                      "range_low": r.range_low, "sweep_at": r.sweep_at, "back_inside": r.known_at,
                      "direction": d, "TP1 hit": r.tp1_at, "TP2 hit": r.tp2_at, "failed": r.failed_at})

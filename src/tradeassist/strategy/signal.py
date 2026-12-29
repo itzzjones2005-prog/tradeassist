@@ -64,6 +64,7 @@ class Signal:
     warnings: list[str] = field(default_factory=list)   # flags that don't change the grade (e.g. 66% pullback)
     alert_only: bool = False           # counter-trend, aggressive entry or below the minimum grade
     alert_reason: str = ""
+    plan: dict = field(default_factory=dict)            # trade-plan details (step 5): leg, OTE levels, fill, exits
 
     def __post_init__(self):
         if self.side not in (1, -1):

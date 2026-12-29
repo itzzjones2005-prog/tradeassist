@@ -483,6 +483,23 @@ NAS100 H4, 38 on XAUUSD H1 (H1 levels are many). M15 S&D refinement comes with e
 | **Aggressive entry** | Limit at the zone / C2 sweep area **before** confirmation | **Alert only** at first, since without confirmation it is grade B; Phase 4 decides whether it earns a place |
 | **Stop-order entry** [CONFIRMED to test, P2] | Stop order just beyond the confirmation candle's extreme, so price must keep moving your way to fill | **Backtest only** in Phase 4, compared against the other three |
 
+**Built 2026-12-29 (Phase 3 step 5, `strategy/plan.py`):** every A / A+ setup gets a plan. OTE leg on the
+confirmation TF from the protected swing's wick, tracked from the CISD candle; no leg (anchor broken
+first) = no signal. The signal fires when the leg is fixed (est. reading of 8.4 Y37), or when the setup
+is known if later. Entry = a limit at the confirmation move's FVG / VI / gap (start, CE or fill) or an
+order block's mean threshold inside 0.62–0.79, else 0.705; the confirmation close is recorded as the
+fallback with its RR. Stop = the leg's anchor ± 0.1 × ATR(14) of the confirmation TF, + spread on sells
+(spread points × point size, est.: forex 0.00001, JPY 0.001, gold and indices 0.01). S/R and S&D targets
+= the nearest untaken DOL or opposing zone edge beyond the entry, then the next; none = alert only.
+Runner = the next untaken DOL beyond TP2, else −2 (−1 large leg). TP1 under 2R = alert only. Stars added
+here: OTE confluence, candle EQ, displacement FVG, projection band, ADR reach, the sweep took a
+higher-order level, SOT; no liquidity beyond the entry = one star off. Fill, early / late and the time
+exit are recorded for review and Phase 4 only. Not built (Phase 4 comparisons): body stop (Y35),
+fractal-model targets (Y36), the TP1 cap on late entries (Y24), nested OTE re-entry, refined entry (7.5),
+aggressive and stop-order entries.
+Sep–Dec 2026: EURUSD H4 26 signals (7 more under 2R), NAS100 H4 11 (10 under 2R), XAUUSD H1 37 (28
+under 2R); median 3–4R to TP1; about 6 in 10 limits filled.
+
 ## 4. Stop loss, take profit and trade management — SIGNED OFF 2026-12-27
 
 ### 4.1 Stop loss [CONFIRMED: depends on entry type, with an ATR buffer]

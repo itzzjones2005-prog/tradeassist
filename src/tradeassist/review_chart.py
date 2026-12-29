@@ -820,13 +820,79 @@ SETUP_NOTES = ("<b>Setups</b> (green / red arrows) = CRT, C3-closure or AMD form
                "when that candle closes.")
 
 
+def signal_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
+    from .strategy import crt_model as cm
+    from .strategy import plan as pl
+    from .strategy import zone_model as zm
+    fmt = lambda t: "" if t is None or pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    num = lambda x: "" if x is None else round(float(x), 5)
+    inp = cm.Inputs.load(store, symbol, tf.value, a, b)
+    P = pl.PlanContext.build(inp)
+    if tf.minutes < 60:
+        sigs, _ = cm.amd_setups(inp, a, b, plan=P)
+    else:
+        s1, _ = cm.crt_setups(inp, a, b, plan=P)
+        s2, _ = zm.zone_setups(inp, a, b, zm._load_ltf_partners(store, inp, a, b), plan=P)
+        sigs = s1 + s2
+    sigs = sorted([x for x in sigs if x.entry is not None], key=lambda x: x.known_at)
+    short = {"CRT": "CRT", "C3 closure": "C3", "AMD": "AMD", "S/R": "S/R", "S&D": "S&D"}
+    pos = lambda t: df.index[max(int(df.index.searchsorted(t, side="right")) - 1, 0)]
+    good, alerts, rows = [], [], []
+    for x in sigs:
+        up = x.side > 0
+        rr = "" if x.rr_tp1 is None else f" {x.rr_tp1:.1f}R"
+        text = f"{short[x.model]} {x.grade}" + (f" {len(x.stars)}★" if x.stars else "") + rr
+        mk = Marker(pos(x.known_at), "belowBar" if up else "aboveBar",
+                    "#fb8c00" if x.alert_only else ("#00897b" if up else "#d81b60"),
+                    "arrowUp" if up else "arrowDown", text)
+        (alerts if x.alert_only else good).append(mk)
+        p = x.plan
+        rows.append({"signal (UTC)": fmt(x.known_at), "model": x.model, "side": "buy" if up else "sell",
+                     "grade": x.label, "result": ("alert: " + x.alert_reason) if x.alert_only else "SIGNAL",
+                     "entry": num(x.entry), "entry type": x.entry_type, "stop": num(x.stop), "TP1": num(x.tp1),
+                     "TP2": num(x.tp2), "runner": num(x.runner), "RR to TP1": "" if x.rr_tp1 is None else round(x.rr_tp1, 2),
+                     "filled": fmt(p.get("filled_at")), "timing": p.get("timing", ""), "time exit": fmt(p.get("time_exit")),
+                     "fallback (close) RR": "" if p.get("fallback_rr") is None else round(p["fallback_rr"], 2),
+                     "stars": "; ".join(x.stars), "warnings": "; ".join(x.warnings), "reasons": " | ".join(x.reasons)})
+    rows = rows[::-1]
+    layers = [Layer("Signals (A / A+, 2R or more, in the bias)", good, [r for r in rows if r["result"] == "SIGNAL"], True),
+              Layer("Alerts with a plan (under 2R, counter-trend, weekly against, against the profile)", alerts,
+                    [r for r in rows if r["result"] != "SIGNAL"], False)]
+    boxes = []
+    live = [x for x in sigs if not x.alert_only]
+    if live:
+        x = live[-1]
+        step = pd.Timedelta(minutes=tf.minutes)
+        t0, t1 = x.known_at, max(x.plan.get("time_exit") or x.known_at, x.known_at) + 8 * step
+        for lab, price, colr, dash in (("entry", x.entry, "#1e88e5", False), ("stop", x.stop, "#e53935", True),
+                                        ("TP1", x.tp1, "#43a047", False), ("TP2", x.tp2, "#43a047", False),
+                                        ("runner", x.runner, "#9e9e9e", True)):
+            if price is not None:
+                boxes.append(Box(t0, t1, price, price, colr, fill=False, dashed=dash, label=lab))
+    layers.append(Layer("Most recent signal: entry, stop, TP1, TP2, runner", [], [], True, boxes))
+    return _clip(layers, a, b)
+
+
+SIGNAL_NOTES = ("<b>Signals</b> = graded setups (A / A+, in the bias) with a full plan and TP1 at least 2R: the arrow sits on "
+                "the candle when the signal fires (the OTE leg is fixed: the retrace has started). The label shows the "
+                "model, grade, number of stars (listed in the table) and RR to TP1. <b>Entry</b> = a limit at a PD array of the confirmation move inside "
+                "0.62-0.79 (its FVG / gap at start, CE or fill, or an order block's mean threshold), else at 0.705. "
+                "<b>Stop</b> = beyond the protected swing by 0.1 x ATR(14) of the confirmation timeframe (+ spread on "
+                "sells). <b>Targets</b>: CRT / C3 / AMD keep theirs; S/R and S&D take the nearest untaken draw on "
+                "liquidity or opposing zone, then the next. <b>Runner</b> = the next untaken DOL beyond TP2, else the -2 "
+                "projection (-1 for a large leg). Lines: the most recent signal's entry (blue), stop (red dashed), TP1 / "
+                "TP2 (green), runner (grey dashed). The table's 'filled', 'timing' and 'time exit' columns look ahead: "
+                "they are for your review and the Phase 4 backtest, never used by the signal itself. Alerts (orange, off) "
+                "include setups under 2R.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("symbol")
     ap.add_argument("timeframe")
     ap.add_argument("start", help="first day shown, e.g. 2026-11-02")
     ap.add_argument("end", help="day after the last day shown, e.g. 2026-11-07")
-    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity", "sessions", "crt", "amd", "bias", "setups"], default="swings", help="what to mark up")
+    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity", "sessions", "crt", "amd", "bias", "setups", "signals"], default="swings", help="what to mark up")
     args = ap.parse_args(argv)
     tf = Timeframe.parse(args.timeframe)
     s = load_settings()
@@ -851,6 +917,8 @@ def main(argv=None) -> int:
         layers, notes, what = bias_layers(df[df.index < b], a, b, args.symbol, store, tf), BIAS_NOTES, "higher-timeframe bias"
     elif args.show == "setups":
         layers, notes, what = setup_layers(df[df.index < b], a, b, args.symbol, store, tf), SETUP_NOTES, "graded setups"
+    elif args.show == "signals":
+        layers, notes, what = signal_layers(df[df.index < b], a, b, args.symbol, store, tf), SIGNAL_NOTES, "signals with trade plans"
     elif args.show == "amd":
         layers, notes, what = amd_layers(df[df.index < b], a, b, args.symbol, store, tf), AMD_NOTES, "AMD and London reversals"
     elif args.show == "sessions":
