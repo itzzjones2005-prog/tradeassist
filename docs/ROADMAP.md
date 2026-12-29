@@ -118,8 +118,8 @@ Every primitive gets a "no lookahead" test: its values on a series cut at any ca
    OTE leg now re-anchors when price makes a new extreme before the zone (7.4); the limit moves to the new
    leg's 0.705 (est.) if TP1 is still 2R from it. Checked only on Jan-Jun 2020 (in-sample under any split).
 4. Data split, fixed before any result is seen: in-sample, out-of-sample and 3 walk-forward windows
-   written into config; the pass / fail bar from "How we test" as code. **Built 29 Dec, awaiting your
-   review** (`backtest.split` and `backtest.bar` in config/settings.yaml; `backtest/split.py`):
+   written into config; the pass / fail bar from "How we test" as code. **Done** (approved 29 Dec;
+   `backtest.split` and `backtest.bar` in config/settings.yaml; `backtest/split.py`):
    - in-sample (tuning) 2020-01 to 2023-12: forex and gold only (no index data before 2024);
    - out-of-sample (the test) 2024-01 to 2026-08, all six markets; walk-forward windows 2024, 2025, Jan-Aug 2026;
    - Sep-Dec 2026 excluded: already seen in Phase 3 (blind review, filter counts);
