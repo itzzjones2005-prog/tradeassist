@@ -34,6 +34,7 @@ day, stop for the day after 2 losses in a row, -2% daily and -5% weekly loss cap
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from datetime import date, timedelta
 
 import numpy as np
@@ -79,29 +80,30 @@ def _observed(d: date) -> date:
     return d
 
 
-def bank_holidays(currency: str, year: int) -> set[date]:
+@lru_cache(maxsize=None)
+def bank_holidays(currency: str, year: int) -> frozenset[date]:
     """Bank holidays for one currency in one year (est.: the main fixed and moving days; JPY without
     substitute days)."""
     s, e = pd.Timestamp(year, 1, 1), pd.Timestamp(year, 12, 31)
     easter = {"gf": GoodFriday.dates(s, e).date, "em": EasterMonday.dates(s, e).date}
     if currency == "USD":
-        return set(USFederalHolidayCalendar().holidays(s, e).date) | set(easter["gf"])
+        return frozenset(set(USFederalHolidayCalendar().holidays(s, e).date) | set(easter["gf"]))
     if currency == "EUR":                                   # TARGET2 closing days
-        return {date(year, 1, 1), date(year, 5, 1), date(year, 12, 25), date(year, 12, 26),
-                *easter["gf"], *easter["em"]}
+        return frozenset({date(year, 1, 1), date(year, 5, 1), date(year, 12, 25), date(year, 12, 26),
+                          *easter["gf"], *easter["em"]})
     if currency == "GBP":
         days = {_observed(date(year, 1, 1)), _nth_weekday(year, 5, 0, 1), _last_weekday(year, 5, 0),
                 _last_weekday(year, 8, 0), *easter["gf"], *easter["em"]}
         xmas = _observed(date(year, 12, 25))
         box = _observed(xmas + timedelta(days=1))
-        return days | {xmas, box}
+        return frozenset(days | {xmas, box})
     if currency == "JPY":
         fixed = [(1, 1), (1, 2), (1, 3), (2, 11), (2, 23), (3, 20), (4, 29), (5, 3), (5, 4), (5, 5),
                  (8, 11), (9, 23), (11, 3), (11, 23), (12, 31)]
-        return {date(year, m, d) for m, d in fixed} | {
+        return frozenset({date(year, m, d) for m, d in fixed}) | {
             _nth_weekday(year, 1, 0, 2), _nth_weekday(year, 7, 0, 3), _nth_weekday(year, 9, 0, 3),
             _nth_weekday(year, 10, 0, 2)}
-    return set()
+    return frozenset()
 
 
 def holiday_for(symbol: str, t: pd.Timestamp) -> str:

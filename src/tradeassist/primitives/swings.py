@@ -122,11 +122,12 @@ def _move_in(i, level, hi, lo, kind, lookback):
 def fractals(df: pd.DataFrame, left: int = 2, right: int = 2) -> pd.DataFrame:
     """Raw fractal highs / lows (no size rules), known `right` candles later."""
     hi, lo = df.high.to_numpy(), df.low.to_numpy()
-    rows = []
+    parts = []
     for kind, ext, higher in (("high", hi, True), ("low", lo, False)):
-        for i in np.flatnonzero(_fractal(ext, left, right, higher)):
-            rows.append((df.index[i], kind, ext[i], df.index[i + right], i + right))
-    out = pd.DataFrame(rows, columns=["time", "kind", "price", "known_at", "known_pos"])
+        i = np.flatnonzero(_fractal(ext, left, right, higher))
+        parts.append(pd.DataFrame({"time": df.index[i], "kind": kind, "price": ext[i],
+                                   "known_at": df.index[i + right], "known_pos": i + right}))
+    out = pd.concat(parts, ignore_index=True)
     return out.sort_values(["time", "kind"], kind="stable").set_index("time")
 
 

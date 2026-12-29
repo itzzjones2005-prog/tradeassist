@@ -105,7 +105,11 @@ Every primitive gets a "no lookahead" test: its values on a series cut at any ca
    TP1 at TP2, the C4 runner exit, the time exit, Friday close; costs: spread from the candles, slippage on
    stop and market fills, commission per lot. Result in R and as a trade log [4.1-4.3, 7.13, 8.6].
 2. Speed: make the engine fast enough to run 7 years on 6 markets (cached primitives, faster zone model,
-   signals saved to disk per market and month).
+   signals saved to disk per market and month). **Built 29 Dec, awaiting your review:** three slow spots fixed (the SMT
+   swing points were rebuilt on every call by a bug; holidays and zone states are now computed once),
+   results identical; the engine then runs one month at a time on 6 cores, each month with its own warm-up
+   like the live scanner (`python -m tradeassist.backtest.runner SYMBOL TF 2020-01 2026-12`). Gold H1
+   2020-2026 takes about 15 minutes, EURUSD H4 about 6.
 3. Portfolio run and metrics: all signals through the simulator with the 5.4 limits; win rate, average R,
    expectancy, profit factor, max drawdown, losing streaks, by symbol / model / session / grade; equity
    curve chart.

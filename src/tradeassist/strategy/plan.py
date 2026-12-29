@@ -31,7 +31,7 @@ one after it when it closes in its outer 25%, est.).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -81,6 +81,14 @@ class PlanContext:
     stf_sr: pd.DataFrame
     days: pd.DataFrame
     stf_fr: pd.DataFrame
+    _zcache: dict = field(default_factory=dict)
+
+    def zone_state(self, kind: str, at: pd.Timestamp) -> pd.DataFrame:
+        """S&D / S-R zone states at a structure candle, computed once per candle."""
+        k = (kind, at)
+        if k not in self._zcache:
+            self._zcache[k] = sdm.sd_state(self.stf_sd, at) if kind == "sd" else srm.sr_state(self.stf_sr, at)
+        return self._zcache[k]
 
     @classmethod
     def build(cls, inp, with_blocks: bool = True) -> "PlanContext":
@@ -134,13 +142,13 @@ def _targets_beyond(P: PlanContext, d: int, price: float, at: pd.Timestamp) -> l
     if zpos >= 0:
         zat = P.stf.index[zpos]
         if len(P.stf_sd):
-            s = sdm.sd_state(P.stf_sd, zat)
+            s = P.zone_state("sd", zat)
             s = s[s.tradable & (s.kind == ("supply" if d == 1 else "demand"))]
             edge = s.bottom if d == 1 else s.top
             out += [(float(e), "supply zone" if d == 1 else "demand zone")
                     for e in edge[(edge > price) if d == 1 else (edge < price)]]
         if len(P.stf_sr):
-            s = srm.sr_state(P.stf_sr, zat)
+            s = P.zone_state("sr", zat)
             s = s[s.role_now == ("resistance" if d == 1 else "support")]
             edge = s.bottom if d == 1 else s.top
             out += [(float(e), "resistance" if d == 1 else "support")

@@ -63,10 +63,25 @@ def rejection(ltf: pd.DataFrame, d: int, a: pd.Timestamp, b: pd.Timestamp) -> st
     return ""
 
 
-def last_swing(fr: pd.DataFrame, kind: str, before: pd.Timestamp) -> float | None:
-    """Price of the last raw 2-candle fractal of `kind` that was confirmed before `before`."""
+def last_swing(fr, kind: str, before: pd.Timestamp) -> float | None:
+    """Price of the last raw 2-candle fractal of `kind` that was confirmed before `before`. `fr` is a
+    fractals() frame, or the {kind: (known_at, price)} arrays made by _swing_index (fast path)."""
+    if isinstance(fr, dict):
+        known, price = fr[kind]
+        j = int(np.searchsorted(known, before.asm8 if hasattr(before, "asm8") else before, side="left")) - 1
+        return float(price[j]) if j >= 0 else None
     k = fr[(fr.kind == kind) & (fr.known_at < before)]
     return float(k.price.iloc[-1]) if len(k) else None
+
+
+def _swing_index(df: pd.DataFrame) -> dict:
+    """Fractals of `df` as sorted arrays per kind, for fast last_swing lookups."""
+    fr = fractals(df, 2, 2)
+    out = {}
+    for kind in ("high", "low"):
+        k = fr[fr.kind == kind].sort_values("known_at", kind="stable")
+        out[kind] = (k.known_at.to_numpy(dtype="datetime64[ns]"), k.price.to_numpy(float))
+    return out
 
 
 def smt_run(ltf: pd.DataFrame, parts: dict[str, pd.DataFrame], symbol: str, d: int, run_start: pd.Timestamp,
@@ -76,7 +91,10 @@ def smt_run(ltf: pd.DataFrame, parts: dict[str, pd.DataFrame], symbol: str, d: i
     the same candles, it fails to take its own last confirmed swing on the matching side (the other side
     for an inverse partner such as DXY). `frs` caches fractals per frame name ('' = ours)."""
     frs = {} if frs is None else frs
-    get = lambda name, df: frs.setdefault(name, fractals(df, 2, 2))
+    def get(name, df):              # computed once per frame (setdefault would rebuild it every call)
+        if name not in frs:
+            frs[name] = _swing_index(df)
+        return frs[name]
     run = ltf[(ltf.index >= run_start) & (ltf.index <= end)]
     if run.empty:
         return []
