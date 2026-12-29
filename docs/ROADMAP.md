@@ -96,6 +96,28 @@ Every primitive gets a "no lookahead" test: its values on a series cut at any ca
 
 **Exit gate:** a written performance report. We only go on if the results justify it, or we refine Phase 3 first.
 
+**Data available:** forex and gold have M1-M15 from 2020 (H1 / H4 from 2010-11); US30 and NAS100 only from
+22 Jan 2024. The backtest needs the lower timeframe, so it runs 2020-2026 (indices 2024-2026).
+
+**Steps** (each with tests and a review chart or report; spec section in brackets):
+1. Trade simulator: one signal in, one trade out, candle by candle on the confirmation TF. Limit fill (and
+   expiry when the leg ends), stop, partials 50 / 30 / 20 at TP1 / TP2 / runner, breakeven at TP1, stop to
+   TP1 at TP2, the C4 runner exit, the time exit, Friday close; costs: spread from the candles, slippage on
+   stop and market fills, commission per lot. Result in R and as a trade log [4.1-4.3, 7.13, 8.6].
+2. Speed: make the engine fast enough to run 7 years on 6 markets (cached primitives, faster zone model,
+   signals saved to disk per market and month).
+3. Portfolio run and metrics: all signals through the simulator with the 5.4 limits; win rate, average R,
+   expectancy, profit factor, max drawdown, losing streaks, by symbol / model / session / grade; equity
+   curve chart.
+4. Data split, fixed before any result is seen: in-sample, out-of-sample and 3 walk-forward windows
+   written into config; the pass / fail bar from "How we test" as code.
+5. Core test: the bare model (C2 sweep into an HTF key level, LTF CISD, protected-swing stop, fixed 2R
+   target, costs) on in-sample, then out-of-sample. Pass / fail against the bar.
+6. One change at a time: each filter, star, entry, stop, target and management option queued in the spec
+   as [PHASE 4 TEST], kept only if it improves out-of-sample results.
+7. New York candles (8.1) compared with the broker's candles.
+8. The written performance report (the exit gate).
+
 ## Phase 5: Fundamental layer
 **Goal:** context and protection from news.
 - Economic calendar feed, plus a high-impact news blackout window around events.

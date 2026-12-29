@@ -275,6 +275,7 @@ def attach(sig: Signal, P: PlanContext, ctx: dict) -> bool:
     if "c3_time" in ctx and ctx.get("htf_step") is not None:
         exp = ctx["c3_time"] if ctx.get("formation") == "C2 closure" else ctx["c3_time"] + ctx["htf_step"]
         htf = ctx["htf_step"]
+        plan["exp_time"], plan["htf_step"] = exp, htf       # the expansion candle, for the simulator
         if pd.notna(filled_at):
             plan["timing"] = crtm.entry_timing(filled_at, exp, int(htf.total_seconds() // 60))
         df = P.stf
