@@ -45,3 +45,8 @@ strategy:                      # Phase 3 engine (spec 1.7 C, 1.9, 3.3)
   min_grade: A                 # signals below this are alerts only
   min_rr_tp1: 2.0              # reward : risk to TP1
   stop_buffer_atr: 0.1         # 4.1, ATR(14) of the confirmation TF
+
+backtest:                      # Phase 4
+  commission: 0.0              # confirmed 2026-12-29 from the MT5 History tab: Deriv charges no commission
+  slippage_points: 2           # est., on stop and market fills
+  # Swap (overnight financing) is charged but small for intraday holds; not modelled yet.

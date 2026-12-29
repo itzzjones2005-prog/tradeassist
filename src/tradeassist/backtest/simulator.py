@@ -25,7 +25,7 @@ cancelled too (the move went without us).
 stop; on the candle that fills the entry, the stop can trigger but no target can.
 
 **Costs.** The spread is paid through the bid / ask fills. Slippage (est., in points) on every stop and
-market fill; commission (in price units per round turn, est. 0 for Deriv's standard MT5 accounts) taken
+market fill; commission (in price units per round turn; 0 on Deriv, confirmed 29 Dec from the MT5 history) taken
 off the result. Results are in R: 1R = entry to stop as planned.
 """
 from __future__ import annotations
