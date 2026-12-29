@@ -7,6 +7,8 @@
     python -m tradeassist.review_chart EURUSD H1 2026-11-02 2026-11-07 --show zones   (step 6)
     python -m tradeassist.review_chart EURUSD M15 2026-11-02 2026-11-07 --show liquidity  (step 7)
     python -m tradeassist.review_chart EURUSD M15 2026-11-02 2026-11-07 --show sessions   (step 8)
+    python -m tradeassist.review_chart EURUSD H4 2026-11-02 2026-11-21 --show crt        (step 9)
+    python -m tradeassist.review_chart EURUSD M15 2026-11-02 2026-11-07 --show amd        (step 9)
 
 Writes data/charts/<SYMBOL>_<TF>_<from>_<to>.html. Primitives are computed on a
 long run of history before the window (so ATR and swings are warmed up), then
@@ -29,7 +31,9 @@ from .primitives.fvg import zones
 from .primitives.structure import market_structure
 from .primitives.blocks import blocks
 from .primitives import liquidity as liq
+from .primitives import crt as crtm
 from .primitives import sessions as ses
+from .primitives.structure import cisd as find_cisd
 from .primitives.swings import swings as sized_swings
 from .primitives.sd import sd_zones
 from .primitives.sr import sr_zones
@@ -559,13 +563,137 @@ SESSION_NOTES = ("All times of day are New York time; candles are Deriv's. <b>Ki
                  "No ATR is used in this step.")
 
 
+def _clip(layers, a, b):
+    for ly in layers:
+        ly.boxes = [dataclasses.replace(x, start=max(x.start, a)) for x in ly.boxes if x.end > a and x.start < b]
+        ly.markers = [m for m in ly.markers if a <= m.time < b]
+    return layers
+
+
+def crt_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    last = df.index[-1]
+    step = pd.Timedelta(minutes=tf.minutes)
+    z = crtm.crt(df)
+    z = z[(z.known_at >= a) & (z.known_at < b)].reset_index(drop=True)   # two formations can share a candle
+    parts = {}
+    for name, _ in crtm.PARTNERS.get(symbol.upper(), []):
+        try:
+            parts[name] = store.load(name, tf, start=a - pd.Timedelta(days=5), end=b)
+        except Exception:
+            pass
+    sm = crtm.smt(z, df, parts, symbol) if len(z) else pd.DataFrame(index=z.index)
+    ltf_tf = Timeframe.parse({240: "M15", 60: "M5", 1440: "H1"}.get(tf.minutes, "M15"))
+    ltf = store.load(symbol, ltf_tf, start=a - pd.Timedelta(days=2), end=b)
+    lc = find_cisd(ltf) if len(ltf) else None
+    confs = [crtm.ltf_confirmation(r, ltf, lc, tf.minutes) if lc is not None else {"cisd_at": pd.NaT, "c2_entry": False}
+             for _, r in z.iterrows()]
+    ok = np.array([pd.notna(c["cisd_at"]) for c in confs], bool)
+    partners = [n for n, _ in crtm.PARTNERS.get(symbol.upper(), [])]
+    m_ok, m_all, rows = [], [], []
+    for t, r in z.iterrows():
+        up = r.direction > 0
+        tags = ["SMT"] if len(sm) and sm.at[t, "smt"] else []
+        txt = ("C2" if r.formation == "C2 closure" else "C3") + (" " + " ".join(tags) if tags else "")
+        mk = Marker(r.known_at, "belowBar" if up else "aboveBar", "#00897b" if up else "#d81b60",
+                    "arrowUp" if up else "arrowDown", txt)
+        (m_ok if ok[t] else m_all).append(mk)
+        conf = confs[t]
+        rows.append({"known (UTC)": fmt(r.known_at), "formation": r.formation, "side": "bull" if up else "bear",
+                     "C1 high": r.c1_high, "C1 low": r.c1_low, "protected": r.protected, "TP1": round(r.tp1, 5),
+                     "TP2": round(r.tp2, 5), "C2 past C1 50%": "yes" if r.c2_beyond_mid else "",
+                     f"{ltf_tf.value} CISD in time": fmt(conf["cisd_at"]), "C2 entry ok": "yes" if conf.get("c2_entry") else "",
+                     "SMT": ", ".join(n for n in partners if len(sm) and bool(sm.at[t, f"smt_{n}"]) ) if len(sm) and partners else "",
+                     "PSP": "yes" if len(sm) and sm.at[t, "psp"] else "", "stronger": sm.at[t, "stronger"] if len(sm) else "",
+                     "TP1 hit": fmt(r.tp1_at), "TP2 hit": fmt(r.tp2_at), "failed": fmt(r.failed_at),
+                     "expanded": "yes" if r.expanded else "", "50% held": "yes" if r.hold_50 else "", "candle 4": r.candle4})
+    layers = [Layer(f"CRT confirmed by a {ltf_tf.value} CISD in time", m_ok, rows, True),
+              Layer("Other C2 / C3 closures (no confirmation)", m_all, [], False)]
+
+    # lines and projections only for the most recent confirmed formation
+    boxes, pboxes = [], []
+    done = np.flatnonzero(ok)
+    if len(done):
+        t = done[-1]
+        r, conf = z.iloc[t], confs[t]
+        end = r.failed_at if pd.notna(r.failed_at) else (r.tp2_at if pd.notna(r.tp2_at) else last)
+        end = max(end, r.known_at + 6 * step)
+        boxes += [Box(r.c1_time, end, r.c1_high, r.c1_high, "#616161", fill=False, label="C1 high"),
+                  Box(r.c1_time, end, r.c1_low, r.c1_low, "#616161", fill=False, label="C1 low"),
+                  Box(r.c1_time, end, r.c1_mid, r.c1_mid, "#9e9e9e", fill=False, dashed=True, label="50%"),
+                  Box(r.c2_time, end, r.protected, r.protected, "#e53935", fill=False, dashed=True, label="protected")]
+        one, zero = conf["extreme"], conf["zero_anchor"]
+        for lab, price, colr in [("1", one, "#9e9e9e"), ("0", zero, "#9e9e9e")] + \
+                [(f"{k:g}", v, "#616161") for k, v in conf["proj"].items()]:
+            pboxes.append(Box(r.c2_time, end, price, price, colr, fill=False, label=lab))
+    layers.append(Layer("Most recent confirmed CRT: C1 range, 50%, protected swing", [], [], True, boxes))
+    layers.append(Layer("Projections for it (1 = sweep, 0 = the run's first candle)", [], [], True, pboxes))
+    return _clip(layers, a, b)
+
+
+CRT_NOTES = ("Candles are Deriv's. Arrows = CRT formations when they became known: <b>C2</b> = C2 closure (C2's wick "
+             "beyond C1, close back inside), <b>C3</b> = C3 closure (C2 closed beyond C1, C3 held C2's extreme and closed "
+             "back over C2's body). Grey lines = C1 high / low (dashed = 50%), red dashed = the protected swing, drawn "
+             "for the most recent one. <b>SMT</b> on the arrow = a partner didn't take its C1 extreme. The table "
+             "shows the lower-timeframe CISD that confirmed it in time (before C2 closes; for a C3 closure before C3 "
+             "closes and C3 closing past its line), whether a C2 entry was allowed, PSP, the stronger asset, and the "
+             "outcome. Only the most recent confirmed CRT gets lines and its projection fib; tick <i>Other closures</i> to "
+             "see every raw C2 / C3 closure (about 1.5 a day on H4: the key-level, alignment and grade filters that "
+             "make them rare are Phase 3).")
+
+
+def amd_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
+    fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
+    am = crtm.amd(df)
+    am = am[(am.known_at >= a) & (am.known_at < b)]
+    layers = []
+    for src, color in (("asia", "#6a1b9a"), ("consolidation", "#5d4037")):
+        q = am[am.source == src]
+        boxes, marks, rows = [], [], []
+        for t, r in q.iterrows():
+            up = r.direction > 0
+            end = r.known_at + pd.Timedelta(minutes=tf.minutes * 12)
+            boxes += [Box(r.range_start, end, r.range_high, r.range_high, color, fill=False),
+                      Box(r.range_start, end, r.range_low, r.range_low, color, fill=False),
+                      Box(r.range_start, end, r.range_mid, r.range_mid, color, fill=False, dashed=True),
+                      Box(r.sweep_at, end, r.extreme, r.extreme, "#e53935", fill=False, dashed=True)]
+            marks.append(Marker(r.known_at, "belowBar" if up else "aboveBar", "#00897b" if up else "#d81b60",
+                                "arrowUp" if up else "arrowDown", "AMD"))
+            rows.append({"range": src, "from (UTC)": fmt(r.range_start), "high": r.range_high, "low": r.range_low,
+                         "side": "bull" if up else "bear", "swept (UTC)": fmt(r.sweep_at), "day open": r.day_open,
+                         "manipulation extreme": r.extreme, "back inside (UTC)": fmt(r.known_at),
+                         "TP1 (mid)": round(r.tp1, 5), "TP2": r.tp2})
+        layers.append(Layer(f"AMD from the {src} range", marks, rows, True, boxes))
+    d1 = store.load(symbol, Timeframe.parse("D1"), start=a - pd.Timedelta(days=20), end=b)
+    lr = crtm.london_reversals(df, d1, find_cisd(df))
+    lr = lr[(lr.known_at >= a) & (lr.known_at < b)]
+    marks = [Marker(r.cisd_at, "belowBar" if r.direction > 0 else "aboveBar", "#1565c0",
+                    "circle", "LR") for _, r in lr.iterrows()]
+    rows = [{"day": f"{d:%a %d %b}", "side": "bull" if r.direction > 0 else "bear", "London took": r.level,
+             "CISD (UTC)": fmt(r.cisd_at)} for d, r in lr.iterrows()]
+    layers.append(Layer("London-reversal days (LR)", marks, rows, True))
+    c3 = crtm.d1_c3_days(d1)
+    c3 = c3[(c3.index >= a.normalize()) & (c3.index < b)]
+    rows = [{"day": f"{d:%a %d %b}", "D1 C3 direction": "bull" if v > 0 else "bear"} for d, v in c3.items()]
+    layers.append(Layer("Asia rule: days D1 is in C3 (Asia signals allowed that way only)", [], rows, False))
+    return _clip(layers, a, b)
+
+
+AMD_NOTES = ("<b>AMD</b> (range CRT): the Asia range (purple) or a detected consolidation (brown) is swept beyond the "
+             "day's open, then a displacement candle closes back inside (arrow). Lines = range high / low / 50%; red "
+             "dashed = the manipulation extreme (protected swing). TP1 = the range's 50%, TP2 = the other side. "
+             "<b>LR</b> = London-reversal day: London took the previous day's high or low, a CISD printed inside London, "
+             "and New York closed beyond London's close (labelled after the day). The last table lists the days the "
+             "Asia rule allows signals. The consolidation rule uses 1.5 x the swing size unit (ATR-based, spec 7.3).")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("symbol")
     ap.add_argument("timeframe")
     ap.add_argument("start", help="first day shown, e.g. 2026-11-02")
     ap.add_argument("end", help="day after the last day shown, e.g. 2026-11-07")
-    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity", "sessions"], default="swings", help="what to mark up")
+    ap.add_argument("--show", choices=["swings", "fvg", "structure", "blocks", "zones", "liquidity", "sessions", "crt", "amd"], default="swings", help="what to mark up")
     args = ap.parse_args(argv)
     tf = Timeframe.parse(args.timeframe)
     s = load_settings()
@@ -584,6 +712,10 @@ def main(argv=None) -> int:
     elif args.show == "liquidity":
         layers, notes, what = (liquidity_layers(df[df.index < b], a, b, args.symbol, store, tf), LIQ_NOTES,
                                "liquidity levels")
+    elif args.show == "crt":
+        layers, notes, what = crt_layers(df[df.index < b], a, b, args.symbol, store, tf), CRT_NOTES, "CRT"
+    elif args.show == "amd":
+        layers, notes, what = amd_layers(df[df.index < b], a, b, args.symbol, store, tf), AMD_NOTES, "AMD and London reversals"
     elif args.show == "sessions":
         layers, notes, what = (session_layers(df[df.index < b], a, b, args.symbol, store, tf), SESSION_NOTES,
                                "sessions, opens, profile, OTE")

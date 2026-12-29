@@ -74,6 +74,13 @@ Default: when W1/D1/H4 disagree, **wait for the lower timeframe to realign** wit
 - C2 sweeps *both* C1 high and low (outside bar): no valid CRT.
 - C2 closes *outside* C1's range: not a sweep but a break; no CRT on that side. **But** it can start a **candle 3 closure** (7.2).
 
+**Built 2026-12-29 (Phase 2 step 9, `primitives/crt.py`):** every pair of Deriv candles is checked.
+A formation is known when C2 closes (C3 for a C3 closure). Outcomes are tracked for 60 candles: TP1 /
+TP2 hit times, and "failed" = a body close beyond the protected swing **before TP2** (a later close
+doesn't undo a hit target). The plain rule fires about 1.5 times a day on H4 (EURUSD, NAS100, XAUUSD,
+Sep–Dec 2026); about 3 in 4 get an in-time lower-timeframe CISD. The key-level, alignment and grade
+filters that make it selective are applied in Phase 3.
+
 ### 1.6 Timeframe linking for CRT [CONFIRMED: mix of nesting and agreement]
 **[CONFIRMED] rule**
 - **Nesting:** an active weekly CRT sets the direction, and we look for daily candles forming a CRT the same way. An active daily CRT does the same for H4.
@@ -106,6 +113,8 @@ At the C2 sweep, the traded symbol sweeps C1's extreme, but its correlated partn
 | US30 | NAS100, US500 | positive |
 
 For an inverse partner, a bullish SMT means the partner fails to make a *higher high* while the symbol makes a lower low, and vice versa.
+**Built 2026-12-29 (step 9):** compared on the same C1 and C2 candles (Deriv's times); a partner with no
+candle there is skipped. US500 is used as an index partner where listed.
 
 **C. Grading** [CONFIRMED]; **minimum grade to trade: A**: one grade combining 1.6 and the confluences
 
@@ -636,6 +645,11 @@ A CRT whose C1 is a multi-candle range. Listed as model **M1b** in 1.12.
 - **Protected swing:** the manipulation extreme (confirmed as in 7.1).
 - **Entry triggers (all three):** the IFVG formed by the move back in; the OTE of the return
   leg (7.4); a lower-TF CISD (1.7 A). The alert says which fired; Phase 4 measures each.
+- **Built 2026-12-29 (step 9):** the day's open = the first candle of the Deriv (UTC) day. A
+  consolidation's high and low must not sit on its first or last two candles (so both are swing
+  points, est.). The move back in = the first displacement move (1.11) closing back inside within 24
+  candles of the sweep; closing out of the other side first = no setup. The three entry triggers are
+  wired in Phase 3.
 
 ### 7.4 OTE: primary retrace entry (Y8) [CONFIRMED]
 - **Leg:** from the protected swing (wick) to the extreme (wick) of the confirmation move. It
@@ -672,6 +686,9 @@ buffer. A fifth entry method, compared with the others in Phase 4.
   is used.
 - **★:** TP2 or the runner's DOL level is within 0.1 × ATR of the −2/−2.5 band (−1 for a large leg).
 - **Runner fallback:** with no untaken DOL beyond TP2, the runner targets −2 (−1 for a large leg).
+- **Built 2026-12-29 (step 9):** anchors come from the confirming lower-timeframe CISD: 1 = its run's
+  extreme (the sweep), 0 = the wick of the run's first candle. Drawn as one plain fib on the most
+  recent confirmed CRT.
 - **[PHASE 4 TEST]:** projections as a fourth target method; also a fixed 2R target (Y3) and a
   take-profit a small buffer short of the level (Y7).
 
@@ -751,6 +768,8 @@ Each day is labelled on the alert:
   closure all line up counts as full alignment for the A+ grade (1.7 C), in place of W1→D1→H4.
 - **Stronger asset:** for NAS100/US30 and EURUSD/GBPUSD, if the closure or sweep printed on only
   one of the pair, the setup is valid on the one showing strength; the alert says so.
+- **Built 2026-12-29 (step 9):** "stronger" = the pair partner that held its C1 extreme (an SMT with
+  it). Stacked fractals (A+ alignment) are combined in Phase 3.
 
 ### 7.13 Management test (Y5) [PHASE 4 TEST]
 After TP1, trail the runner's stop to each new confirmed protected swing (7.1), compared with the
@@ -813,6 +832,12 @@ when the chart's candles don't open there); a line lasts until 17:00 NY. The ★
   line = yesterday's (H + L) / 2 from Deriv's D1 with the Sunday candle merged into Monday, with the
   first H1 close above and below it each day. The Asia rule and the London-reversal label need the CRT
   candles and CISD, so they move to step 9.
+- **Built 2026-12-29 (step 9):** dealing range = C1's candle to the last formation candle, high to
+  low, and its 50%. Blocker (b) = the nearest liquidity level beyond price in the trade's direction,
+  known when the setup started, was taken before entry; blocker (c) = the target was already reached
+  that (UTC) day. Asia rule = the day is the D1 C3 of a D1 C2 closure in the same direction. London
+  reversal (est.) = London (02:00–05:00 NY) took the previous day's high or low, a CISD the other way
+  printed inside London, and New York's 16:00 close is beyond London's close; labelled after the day.
 - **Asia (Y29):** Asia-session signals only when D1 is in C3 after a valid C2 closure; otherwise
   alert only. London-reversal days (London sweeps an HTF level, CISD, NY continues) are labelled.
 - **Relevant swing lookback (Y33):** the entry swing is picked from the last **3 candles** of the HTF
