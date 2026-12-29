@@ -292,7 +292,7 @@ def crt_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp,
                        "proj": conf["proj"], "eq": ((last.high + last.low) / 2,
                                                     "C2's 50%" if r.formation == "C2 closure" else "C3's 50%"),
                        "c3_time": r.c3_time if r.formation == "C2 closure" else r.c3_time, "htf_step": step,
-                       "formation": r.formation}
+                       "formation": r.formation, "dealing_range": crtm.crt_dealing_range(r, df)}
                 if not planm.attach(sig, P, ctx):
                     rows.append({**base, "result": "no signal: the OTE leg never formed (anchor broke first)"})
                     continue

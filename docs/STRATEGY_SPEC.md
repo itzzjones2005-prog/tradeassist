@@ -570,6 +570,17 @@ under 2R); median 3–4R to TP1; about 6 in 10 limits filled.
 | Weekly loss cap | −5% of the account |
 - Risk per trade: 1% (from config). With 1% risk, two full losses = −2%, so the daily cap and the 2-losses rule line up.
 
+**Built 2026-12-29 (Phase 3 step 6, `strategy/filters.py`, `strategy/engine.py`):** filters turn a
+signal into an alert with the reason, in this order: Friday after 12:00 NY; a bank holiday of either
+currency of the pair in that currency's own time zone (USD = US federal + Good Friday; EUR = TARGET2 days;
+GBP = England bank holidays with weekend days moved; JPY = main national holidays without substitute
+days, est.); the news blackout (a hook: skipped until the Phase 5 calendar); the Asia rule; the
+dealing-range half; continuation blockers; one signal per setup (same side and protected swing: the best
+grade and stars stays). A continuation = the signal goes the same way as the structure TF's last BOS /
+CHoCH (est.). Blocker (c) counts only from the sweep, not the whole day (est.). Daily / weekly limits are
+counters (`Limits`) for the Phase 4 backtest. Not wired yet: the intraday bias line (8.5 Y34).
+Sep–Dec 2026: EURUSD H4 26 → 12 signals, NAS100 H4 11 → 9, XAUUSD H1 37 → 23.
+
 ## 6. News-trading model (M4) — v2 SIGNED OFF 2026-12-27
 A short-hold **scalp in the direction of a clear news surprise**, built in Phase 5. It is a lower-priority model than M1–M3 and must prove itself on demo before it is used live (6.9).
 Your base method is kept: wait for the spike, enter right after or on the FVG retrace, stop beyond the spike's start, hold 5–10 minutes, re-enter if a good entry forms. v2 adds the filters an experienced news trader uses to skip the bad releases.

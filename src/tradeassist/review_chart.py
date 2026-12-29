@@ -820,44 +820,46 @@ SETUP_NOTES = ("<b>Setups</b> (green / red arrows) = CRT, C3-closure or AMD form
                "when that candle closes.")
 
 
+
 def signal_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, store, tf) -> list[Layer]:
     from .strategy import crt_model as cm
     from .strategy import plan as pl
     from .strategy import zone_model as zm
     fmt = lambda t: "" if t is None or pd.isna(t) else f"{t:%a %d %b %H:%M}"
     num = lambda x: "" if x is None else round(float(x), 5)
-    inp = cm.Inputs.load(store, symbol, tf.value, a, b)
-    P = pl.PlanContext.build(inp)
-    if tf.minutes < 60:
-        sigs, _ = cm.amd_setups(inp, a, b, plan=P)
-    else:
-        s1, _ = cm.crt_setups(inp, a, b, plan=P)
-        s2, _ = zm.zone_setups(inp, a, b, zm._load_ltf_partners(store, inp, a, b), plan=P)
-        sigs = s1 + s2
-    sigs = sorted([x for x in sigs if x.entry is not None], key=lambda x: x.known_at)
+    from .strategy import engine
+    sigs = engine.signals(store, symbol, tf.value, a, b)
     short = {"CRT": "CRT", "C3 closure": "C3", "AMD": "AMD", "S/R": "S/R", "S&D": "S&D"}
     pos = lambda t: df.index[max(int(df.index.searchsorted(t, side="right")) - 1, 0)]
-    good, alerts, rows = [], [], []
+    good, alerts, filtered, rows = [], [], [], []
     for x in sigs:
         up = x.side > 0
         rr = "" if x.rr_tp1 is None else f" {x.rr_tp1:.1f}R"
         text = f"{short[x.model]} {x.grade}" + (f" {len(x.stars)}★" if x.stars else "") + rr
-        mk = Marker(pos(x.known_at), "belowBar" if up else "aboveBar",
-                    "#fb8c00" if x.alert_only else ("#00897b" if up else "#d81b60"),
-                    "arrowUp" if up else "arrowDown", text)
-        (alerts if x.alert_only else good).append(mk)
         p = x.plan
+        filt = x.alert_only and (x.alert_reason in p.get("filters", []) or x.alert_reason.startswith("duplicate"))
+        mk = Marker(pos(x.known_at), "belowBar" if up else "aboveBar",
+                    "#8e24aa" if filt else "#fb8c00" if x.alert_only else ("#00897b" if up else "#d81b60"),
+                    "arrowUp" if up else "arrowDown", text)
+        (filtered if filt else alerts if x.alert_only else good).append(mk)
         rows.append({"signal (UTC)": fmt(x.known_at), "model": x.model, "side": "buy" if up else "sell",
                      "grade": x.label, "result": ("alert: " + x.alert_reason) if x.alert_only else "SIGNAL",
+                     "filters": "; ".join(p.get("filters", [])),
                      "entry": num(x.entry), "entry type": x.entry_type, "stop": num(x.stop), "TP1": num(x.tp1),
                      "TP2": num(x.tp2), "runner": num(x.runner), "RR to TP1": "" if x.rr_tp1 is None else round(x.rr_tp1, 2),
                      "filled": fmt(p.get("filled_at")), "timing": p.get("timing", ""), "time exit": fmt(p.get("time_exit")),
                      "fallback (close) RR": "" if p.get("fallback_rr") is None else round(p["fallback_rr"], 2),
-                     "stars": "; ".join(x.stars), "warnings": "; ".join(x.warnings), "reasons": " | ".join(x.reasons)})
+                     "stars": "; ".join(x.stars), "warnings": "; ".join(x.warnings), "reasons": " | ".join(x.reasons),
+                     "_f": filt})
     rows = rows[::-1]
     layers = [Layer("Signals (A / A+, 2R or more, in the bias)", good, [r for r in rows if r["result"] == "SIGNAL"], True),
+              Layer("Filtered out (Friday PM, holiday, Asia rule, dealing-range half, continuation blocker, duplicate)",
+                    filtered, [r for r in rows if r["result"] != "SIGNAL" and r["_f"]], False),
               Layer("Alerts with a plan (under 2R, counter-trend, weekly against, against the profile)", alerts,
-                    [r for r in rows if r["result"] != "SIGNAL"], False)]
+                    [r for r in rows if r["result"] != "SIGNAL" and not r["_f"]], False)]
+    for l in layers:
+        for r in l.rows:
+            r.pop("_f", None)
     boxes = []
     live = [x for x in sigs if not x.alert_only]
     if live:
@@ -883,7 +885,10 @@ SIGNAL_NOTES = ("<b>Signals</b> = graded setups (A / A+, in the bias) with a ful
                 "projection (-1 for a large leg). Lines: the most recent signal's entry (blue), stop (red dashed), TP1 / "
                 "TP2 (green), runner (grey dashed). The table's 'filled', 'timing' and 'time exit' columns look ahead: "
                 "they are for your review and the Phase 4 backtest, never used by the signal itself. Alerts (orange, off) "
-                "include setups under 2R.")
+                "include setups under 2R. <b>Filtered out</b> (purple, off) = signals that a step 6 filter stopped: "
+                "Friday after 12:00 NY, a bank holiday of the pair, the Asia rule, the wrong half of the dealing range, "
+                "a continuation blocker, or a duplicate of a better signal on the same setup; the 'filters' column "
+                "says which.")
 
 
 def main(argv=None) -> int:

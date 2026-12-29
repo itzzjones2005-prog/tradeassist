@@ -270,7 +270,8 @@ def attach(sig: Signal, P: PlanContext, ctx: dict) -> bool:
             "leg_from": leg["anchor_time"], "leg_to": leg["extreme_time"], "leg_fixed": leg["fixed_at"],
             "ote": {k: float(v) for k, v in lv.items()}, "fallback_entry": close_entry, "fallback_rr": rr_close,
             "filled_at": filled_at, "leg_ended": leg["ended_at"], "leg_end_reason": leg["end_reason"],
-            "runner_why": runner_why, "large_leg": large}
+            "runner_why": runner_why, "large_leg": large, "cisd_at": ctx["start_time"],
+            "sweep_from": ctx["sweep_from"], "dealing_range": ctx.get("dealing_range")}
     if "c3_time" in ctx and ctx.get("htf_step") is not None:
         exp = ctx["c3_time"] if ctx.get("formation") == "C2 closure" else ctx["c3_time"] + ctx["htf_step"]
         htf = ctx["htf_step"]
