@@ -29,3 +29,14 @@ def test_compare(tmp_path, monkeypatch):
     df = br.compare("M01 | buy | swept PDL\nM02 | sell | looked weak\nM03 | unsure | \nrubbish")
     assert list(df.agree) == ["yes", "no", "?"]
     assert df["your why"].iloc[0] == "swept PDL"
+
+
+def test_outcome():
+    idx = pd.date_range("2026-12-01 10:00", periods=6, freq="15min", tz="UTC")
+    ltf = pd.DataFrame({"open": 1.0, "high": [1.02, 1.01, 1.03, 1.05, 1.07, 1.07],
+                        "low": [1.01, 0.99, 1.00, 1.02, 1.04, 1.04], "close": 1.0}, index=idx)
+    v = {"side": "buy", "entry": 1.00, "stop": 0.98, "tp1": 1.04, "tp2": 1.06}
+    out = br.outcome(ltf, v, idx[0])
+    assert out.startswith("filled") and "TP1 hit" in out and "TP2 hit" in out
+    assert br.outcome(ltf, {**v, "stop": 0.995}, idx[0]).endswith("(-1R)")
+    assert br.outcome(ltf, {**v, "entry": 0.95, "stop": 0.94}, idx[0]).startswith("not filled")

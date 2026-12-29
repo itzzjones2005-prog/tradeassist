@@ -62,3 +62,10 @@ def test_no_lookahead(run):
     full = sorted(key(s) for s in sigs if s.grade >= Grade.A and s.known_at < cut
                   and s.plan["setup_at"] < cut - pd.Timedelta(hours=12))
     assert set(full) <= set(part)
+
+
+def test_a_plus_only_with_the_bias(run):
+    _, _, _, sigs = run
+    for s in sigs:
+        if s.grade == Grade.A_PLUS:
+            assert not any("against this trade" in r for r in s.reasons)

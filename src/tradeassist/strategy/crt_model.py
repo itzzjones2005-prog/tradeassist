@@ -223,11 +223,11 @@ def crt_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp,
         confirmed = pd.notna(conf["cisd_at"])
         grade = Grade.A if confirmed else Grade.B
         smt_ok = bool(sm.at[k, "smt"])
-        if grade is Grade.A and smt_ok and b.state == "full alignment":
+        if grade is Grade.A and smt_ok and b.state == "full alignment" and d == b.direction:
             grade = Grade.A_PLUS
         reasons = [f"{inp.stf} {r.formation} ({SIDE[d]}): swept C1 {'low' if d == 1 else 'high'} "
                    f"{r.c1_low if d == 1 else r.c1_high:g}, protected swing {r.protected:g}",
-                   f"bias: {b.state} (W1 {b.w1:+d}, D1 {b.d1:+d}, H4 {b.h4:+d})"]
+                   f"bias: {b.state} (W1 {b.w1:+d}, D1 {b.d1:+d}, H4 {b.h4:+d})" + ("" if d == b.direction else ", against this trade")]
         if confirmed:
             reasons.append(f"{ltf_name(inp)} CISD in time at {conf['cisd_at']:%a %d %b %H:%M} (level {conf['level']:g})")
         else:
@@ -370,7 +370,7 @@ def amd_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp,
             stars.append(f"{'below' if d == 1 else 'above'} the midnight open")
         reasons = [f"{inp.stf} AMD ({SIDE[d]}): range {r.range_low:g}-{r.range_high:g} from {r.range_start:%a %H:%M}, "
                    f"manipulation to {r.extreme:g}, back inside at {r.known_at:%a %H:%M}",
-                   f"bias: {b.state} (W1 {b.w1:+d}, D1 {b.d1:+d}, H4 {b.h4:+d})"]
+                   f"bias: {b.state} (W1 {b.w1:+d}, D1 {b.d1:+d}, H4 {b.h4:+d})" + ("" if d == b.direction else ", against this trade")]
         sig = Signal(symbol=sym, side=d, model="AMD", structure_tf=inp.stf, confirm_tf=inp.stf, known_at=t,
                      grade=Grade.A, tp1=float(r.tp1), tp2=float(r.tp2), stars=stars, reasons=reasons,
                      alert_only=alert, alert_reason=why if alert else "")

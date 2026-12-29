@@ -201,8 +201,8 @@ def zone_setups(inp: Inputs, start: pd.Timestamp, end: pd.Timestamp, ltf_partner
             rows.append({**base, "result": f"skipped: {why}"})
             continue
         smt_with = smt_run(ltf, parts, sym, d, c.run_start, c.known_at, bot if d == 1 else top, frs)
-        grade = Grade.A_PLUS if smt_with and b.state == "full alignment" else Grade.A
-        reasons = [f"{model}: {desc}", f"bias: {b.state} (W1 {b.w1:+d}, D1 {b.d1:+d}, H4 {b.h4:+d})",
+        grade = Grade.A_PLUS if smt_with and b.state == "full alignment" and d == b.direction else Grade.A
+        reasons = [f"{model}: {desc}", f"bias: {b.state} (W1 {b.w1:+d}, D1 {b.d1:+d}, H4 {b.h4:+d})" + ("" if d == b.direction else ", against this trade"),
                    f"{ltf_name(inp)} CISD at {c.known_at:%a %d %b %H:%M} (level {c.level:g}, run extreme {c.extreme:g})"]
         reasons += [f"also at {f[4]}" for f in fresh[1:]]
         if smt_with:
