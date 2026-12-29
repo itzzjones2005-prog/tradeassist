@@ -54,7 +54,30 @@ class PortfolioSettings:
 
 # ---- simulation -------------------------------------------------------------------------------
 
-def _simulate_symbol(symbol: str, tfs: list[str], first: str, last: str, sim: SimSettings) -> list[Trade]:
+def in_core(s) -> bool:
+    """The core test (step 5) takes every setup with an entry, alerts included (no filter, bias, grade, star or
+    TP1 rule), but not a duplicate of the same setup."""
+    return s.entry is not None and not s.alert_reason.startswith("duplicate of")
+
+
+def full_model(t: Trade) -> str:
+    """What the full model would have done with this trade: 'signal', or the kind of alert."""
+    if not t.alert_only:
+        return "signal (full model takes it)"
+    r = t.alert_reason
+    for k, name in (("counter-trend", "alert: counter-trend"), ("weekly against", "alert: weekly against"),
+                    ("TP1 is", "alert: TP1 under 2R"), ("no target", "alert: no target"),
+                    ("continuation blocked", "alert: continuation blocked"), ("reversal profile", "alert: reversal profile"),
+                    ("in discount", "alert: wrong dealing-range half"), ("in premium", "alert: wrong dealing-range half"),
+                    ("Asia", "alert: Asia rule"), ("Friday", "alert: Friday afternoon"), ("holiday", "alert: bank holiday"),
+                    ("news", "alert: news"), ("grade", "alert: grade"), ("bias line", "alert: bias line")):
+        if k in r:
+            return name
+    return "alert: other"
+
+
+def _simulate_symbol(symbol: str, tfs: list[str], first: str, last: str, sim: SimSettings,
+                     core: bool = False) -> list[Trade]:
     from ..data.history import HistoryStore
     store = HistoryStore(ROOT / "data" / "history")
     a = pd.Period(first, "M").start_time.tz_localize("UTC")
@@ -62,7 +85,8 @@ def _simulate_symbol(symbol: str, tfs: list[str], first: str, last: str, sim: Si
     m1 = store.load(symbol, "M1", start=a, end=b + pd.Timedelta(days=10))
     out = []
     for tf in tfs:
-        sigs = [s for s in runner.load(symbol, tf, first, last) if not s.alert_only and s.entry is not None]
+        sigs = [s for s in runner.load(symbol, tf, first, last)
+                if (in_core(s) if core else (not s.alert_only and s.entry is not None))]
         if not sigs:
             continue
         stf = store.load(symbol, tf, start=a - pd.Timedelta(days=30), end=b + pd.Timedelta(days=10))
@@ -72,14 +96,15 @@ def _simulate_symbol(symbol: str, tfs: list[str], first: str, last: str, sim: Si
 
 
 def simulate_all(markets: list[tuple[str, str]], first: str, last: str, sim: SimSettings = SimSettings(),
-                 workers: int = 6) -> list[Trade]:
+                 workers: int = 6, core: bool = False) -> list[Trade]:
     by_sym: dict[str, list[str]] = {}
     for s, tf in markets:
         by_sym.setdefault(s, []).append(tf)
     out = []
     with ProcessPoolExecutor(max_workers=min(workers, len(by_sym))) as ex:
-        futs = [ex.submit(_simulate_symbol, s, tfs, max(first, INDEX_START) if s in INDICES else first, last, sim)
-                for s, tfs in by_sym.items()]
+        futs = [ex.submit(_simulate_symbol, s, tfs, max(first, INDEX_START) if s in INDICES else first, last, sim, core)
+                for s, tfs in by_sym.items()
+                if s not in INDICES or pd.Period(last, "M") >= pd.Period(INDEX_START, "M")]
         for f in futs:
             out += f.result()
     return out
@@ -148,7 +173,8 @@ def metrics(trades: list[Trade]) -> dict:
 
 GROUPS = {"symbol": lambda t: t.symbol, "structure TF": lambda t: t.structure_tf, "model": lambda t: t.model,
           "grade": lambda t: t.grade, "session": lambda t: session(t.filled_at),
-          "side": lambda t: "buy" if t.side == 1 else "sell", "year": lambda t: str(t.filled_at.year)}
+          "side": lambda t: "buy" if t.side == 1 else "sell", "year": lambda t: str(t.filled_at.year),
+          "full model": full_model}
 
 
 def breakdown(trades: list[Trade], key: str) -> pd.DataFrame:
@@ -220,6 +246,7 @@ def main(argv=None) -> int:
     ap.add_argument("--period", default="", help="in_sample, out_of_sample, wf1, wf2 or wf3 (from config)")
     ap.add_argument("--markets", default="", help="e.g. EURUSD:H4,XAUUSD:H1 (default: every market and TF)")
     ap.add_argument("--name", default="")
+    ap.add_argument("--core", action="store_true", help="the core test: every setup, no filters, fixed 2R target")
     a = ap.parse_args(argv)
     from . import split
     if a.period:
@@ -231,10 +258,14 @@ def main(argv=None) -> int:
     mk = [tuple(x.split(":")) for x in a.markets.split(",") if x] or all_markets()
     from ..config import load_settings
     cfg = load_settings()
-    trades = simulate_all(mk, a.first, a.last, SimSettings.from_config(cfg))
+    sim = SimSettings.from_config(cfg, targets="2R", time_exit=False) if a.core else SimSettings.from_config(cfg)
+    trades = simulate_all(mk, a.first, a.last, sim, core=a.core)
     taken, skipped = apply_portfolio(trades, PortfolioSettings(risk_pct=float(cfg["risk"]["risk_per_trade_pct"])))
     name = a.name or f"run_{a.period or a.first + '_' + a.last}"
-    notes = f"Markets: {', '.join(f'{s} {t}' for s, t in mk)}; {a.first} to {a.last}."
+    notes = (("<b>Core test</b>: every setup the engine finds (alerts included: no filter, bias, grade, star or "
+              "TP1 rule; duplicates removed), its own entry and protected-swing stop, one fixed target at 2R, no "
+              "time exit; the account rules (5.4 limits, one trade per symbol) still apply. ") if a.core else "") + \
+        f"Markets: {', '.join(f'{s} {t}' for s, t in mk)}; {a.first} to {a.last}."
     if a.period == "out_of_sample":
         checks = split.verdict(taken, cfg)
         split.log_oos_look(name, checks)

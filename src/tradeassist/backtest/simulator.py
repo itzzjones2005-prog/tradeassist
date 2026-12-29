@@ -80,6 +80,7 @@ class Trade:
     exits: list = field(default_factory=list)   # (time, portion, price, why)
     alert_only: bool = False
     structure_tf: str = ""
+    alert_reason: str = ""
 
     def to_dict(self) -> dict:
         return {"symbol": self.symbol, "tf": self.structure_tf, "model": self.model, "side": "buy" if self.side == 1 else "sell",
@@ -146,7 +147,7 @@ def simulate(sig: Signal, m1: pd.DataFrame, stf: pd.DataFrame | None = None,
     risk = (e - sl) * d
     p = sig.plan or {}
     tr = Trade(sig.symbol, sig.model, d, str(sig.grade), len(sig.stars), sig.known_at, e, sl,
-               alert_only=sig.alert_only, structure_tf=sig.structure_tf)
+               alert_only=sig.alert_only, structure_tf=sig.structure_tf, alert_reason=sig.alert_reason)
     if risk <= 0:
         tr.status = "not filled: bad plan"
         return tr
