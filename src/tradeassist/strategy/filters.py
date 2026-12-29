@@ -19,7 +19,13 @@ Filters, in order:
    way as the structure TF's last BOS / CHoCH): (a) the CISD formed inside a consolidation, (b) the
    nearest draw beyond the entry was taken before the signal, (c) the target was already reached today
    since the sweep.
-7. **One signal per setup**: signals on the same side with the same protected swing are one setup; the
+7. **Intraday bias line** (8.5 Y34): the line = yesterday's 50%. Once an H1 candle closes below it
+   today (known at that candle's close), longs for the rest of the day become alerts; mirror for shorts.
+   The other side of the rule: a short that was an alert only because it went against the bias
+   (counter-trend / weekly against) is promoted back to a normal signal when the line was lost today
+   and the short draws to PDL (PDL below the entry, TP2 at or past it, est.). A promoted signal still
+   goes through the grade and 2R checks and every filter above. Mirror for longs and PDH.
+8. **One signal per setup**: signals on the same side with the same protected swing are one setup; the
    best (grade, then stars, then the earliest) is kept and the others are marked duplicates.
 
 **Limits** (5.4) are counters for the Phase 4 backtest (they need trade results): max 3 new trades a
@@ -38,7 +44,7 @@ from ..primitives import crt as crtm
 from ..primitives import sessions as ses
 from ..primitives.swings import fractals
 from . import bias as biasm
-from .signal import Signal
+from .signal import EngineSettings, Signal
 
 NY = "America/New_York"
 ZONES = {"USD": NY, "EUR": "Europe/Berlin", "GBP": "Europe/London", "JPY": "Asia/Tokyo"}
@@ -120,10 +126,13 @@ class FilterContext:
     dr_index: pd.DatetimeIndex
     levels: pd.DataFrame
     ltf_atr: pd.Series
+    line: pd.DataFrame | None = None     # bias_line per trading day
     events: pd.DataFrame | None = None   # Phase 5: columns time (UTC), currency, impact
+    settings: EngineSettings = field(default_factory=EngineSettings)
 
     @classmethod
-    def build(cls, inp, plan_ctx, events: pd.DataFrame | None = None) -> "FilterContext":
+    def build(cls, inp, plan_ctx, events: pd.DataFrame | None = None,
+              settings: EngineSettings = EngineSettings()) -> "FilterContext":
         stf = inp.df
         step = stf.index[1] - stf.index[0]
         src = inp.h4 if step < pd.Timedelta(hours=1) and len(inp.h4) else stf    # AMD: H4 swings
@@ -131,7 +140,8 @@ class FilterContext:
         dr = ses.dealing_range(src.index, fr)
         sdir = biasm.tf_direction(stf, inp.stf)
         return cls(inp.symbol, stf, inp.ltf, crtm.d1_c3_days(inp.d1) if len(inp.d1) else pd.Series(dtype=int),
-                   sdir, dr, src.index, plan_ctx.levels, plan_ctx.ltf_atr, events)
+                   sdir, dr, src.index, plan_ctx.levels, plan_ctx.ltf_atr,
+                   ses.bias_line(inp.h1, inp.d1) if len(inp.h1) and len(inp.d1) else None, events, settings)
 
 
 def _asof(df: pd.DataFrame, at: pd.Timestamp, col: str = "known_at"):
@@ -218,7 +228,65 @@ def continuation_blockers(sig: Signal, F: FilterContext) -> str:
     return ""
 
 
-FILTERS = (friday_afternoon, bank_holiday, news_blackout, asia_rule, dealing_half, continuation_blockers)
+def _line_lost(F: FilterContext, t: pd.Timestamp) -> tuple[int, float] | None:
+    """Which way the bias line was closed through today by t: (+1 = an H1 close above it, -1 = below,
+    0 = neither; the later of the two if both), with the line. None when there is no line."""
+    L = F.line
+    if L is None or L.empty:
+        return None
+    k = L[(L.known_at <= t) & (L.end.isna() | (L.end > t))]
+    if k.empty:
+        return None
+    r = k.iloc[-1]
+    hour = pd.Timedelta(hours=1)
+    up = r.first_close_above if pd.notna(r.first_close_above) and r.first_close_above + hour <= t else pd.NaT
+    dn = r.first_close_below if pd.notna(r.first_close_below) and r.first_close_below + hour <= t else pd.NaT
+    if pd.isna(up) and pd.isna(dn):
+        return 0, float(r.level)
+    if pd.isna(dn) or (pd.notna(up) and up > dn):
+        return 1, float(r.level)
+    return -1, float(r.level)
+
+
+def bias_line_lost(sig: Signal, F: FilterContext) -> str:
+    """Longs become alerts once today's H1 closed below yesterday's 50% (shorts: above), unless it
+    closed back on the trade's side later (est.: the latest close through counts)."""
+    w = _line_lost(F, sig.known_at)
+    if w is None or w[0] != -sig.side:
+        return ""
+    return f"bias line lost: H1 closed {'below' if sig.side == 1 else 'above'} yesterday's 50% ({w[1]:g})"
+
+
+def _prev_day_level(F: FilterContext, side: int, t: pd.Timestamp) -> float | None:
+    if not len(F.levels):
+        return None
+    k = F.levels[(F.levels.kind == ("PDH" if side == 1 else "PDL")) & (F.levels.known_at <= t)]
+    return None if k.empty else float(k.price.iloc[-1])
+
+
+def bias_line_promote(sig: Signal, F: FilterContext) -> bool:
+    """Promote a counter-bias alert that draws to PDL (shorts) / PDH (longs) after the line was lost
+    its way today. Returns True when promoted."""
+    r = sig.alert_reason
+    if not sig.alert_only or not (r.startswith("counter-trend") or r.startswith("weekly against")):
+        return False
+    w = _line_lost(F, sig.known_at)
+    if w is None or w[0] != sig.side or sig.tp2 is None and sig.tp1 is None:
+        return False
+    lvl = _prev_day_level(F, sig.side, sig.known_at)
+    tgt = sig.tp2 if sig.tp2 is not None else sig.tp1
+    if lvl is None or (lvl - sig.entry) * sig.side <= 0 or (tgt - lvl) * sig.side < 0:
+        return False
+    name = "PDH" if sig.side == 1 else "PDL"
+    sig.warnings.append(f"was an alert ({r}); promoted: bias line lost {'up' if sig.side == 1 else 'down'} "
+                        f"today and the trade draws to {name} {lvl:g}")
+    sig.alert_only, sig.alert_reason = False, ""
+    sig.check(F.settings)
+    return True
+
+
+FILTERS = (friday_afternoon, bank_holiday, news_blackout, asia_rule, dealing_half, continuation_blockers,
+           bias_line_lost)
 
 
 def apply(signals: list[Signal], F: FilterContext) -> list[Signal]:
@@ -226,6 +294,7 @@ def apply(signals: list[Signal], F: FilterContext) -> list[Signal]:
     for s in signals:
         if s.entry is None:
             continue
+        s.plan["promoted"] = bias_line_promote(s, F)
         hits = [why for why in (f(s, F) for f in FILTERS) if why]
         s.plan["filters"] = hits
         if not hits:

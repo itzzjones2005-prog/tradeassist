@@ -109,3 +109,39 @@ def test_no_lookahead(run):
             and "duplicate" not in s.alert_reason}
     have = {key(s) for s in part}
     assert full <= have
+
+
+def _line_ctx(above=None, below=None, pdl=1.0950, pdh=1.1100):
+    F = fl.FilterContext.__new__(fl.FilterContext)
+    F.line = pd.DataFrame({"level": [1.1000], "known_at": [T("2026-12-10 00:00")], "end": [T("2026-12-11 00:00")],
+                           "first_close_above": [T(above) if above else pd.NaT],
+                           "first_close_below": [T(below) if below else pd.NaT]})
+    F.levels = pd.DataFrame({"kind": ["PDL", "PDH"], "price": [pdl, pdh], "known_at": [T("2026-12-10 00:00")] * 2})
+    from tradeassist.strategy.signal import EngineSettings
+    F.settings = EngineSettings()
+    return F
+
+
+def test_bias_line_blocks_longs_after_a_close_below():
+    F = _line_ctx(below="2026-12-10 08:00")                   # known at 09:00
+    assert fl.bias_line_lost(sig("2026-12-10 08:30"), F) == ""            # not known yet
+    assert "bias line lost" in fl.bias_line_lost(sig("2026-12-10 09:30"), F)
+    assert fl.bias_line_lost(sig("2026-12-10 09:30", side=-1, entry=1.10, stop=1.11, tp1=1.07), F) == ""
+    F2 = _line_ctx(below="2026-12-10 08:00", above="2026-12-10 11:00")     # closed back above later
+    assert fl.bias_line_lost(sig("2026-12-10 12:30"), F2) == ""
+
+
+def test_bias_line_promotes_counter_trend_short_to_pdl():
+    F = _line_ctx(below="2026-12-10 08:00", pdl=1.0950)
+    s = sig("2026-12-10 10:00", side=-1, entry=1.1000, stop=1.1010, tp1=1.0970, tp2=1.0940,
+            alert_only=True, alert_reason="counter-trend: against D1")
+    assert fl.bias_line_promote(s, F) and not s.alert_only and "promoted" in s.warnings[-1]
+    far = sig("2026-12-10 10:00", side=-1, entry=1.1000, stop=1.1010, tp1=1.0975, tp2=1.0960,
+              alert_only=True, alert_reason="counter-trend: against D1")           # stops short of PDL
+    assert not fl.bias_line_promote(far, F) and far.alert_only
+    other = sig("2026-12-10 10:00", side=-1, entry=1.1000, stop=1.1010, tp1=1.0970, tp2=1.0940,
+                alert_only=True, alert_reason="TP1 is 1.20R, below 2R")
+    assert not fl.bias_line_promote(other, F)
+    under = sig("2026-12-10 10:00", side=-1, entry=1.1000, stop=1.1030, tp1=1.0970, tp2=1.0940,
+                alert_only=True, alert_reason="counter-trend: against D1")         # 1R to TP1
+    assert fl.bias_line_promote(under, F) and under.alert_only and "below 2R" in under.alert_reason

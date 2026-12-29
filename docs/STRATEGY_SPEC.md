@@ -578,8 +578,14 @@ days, est.); the news blackout (a hook: skipped until the Phase 5 calendar); the
 dealing-range half; continuation blockers; one signal per setup (same side and protected swing: the best
 grade and stars stays). A continuation = the signal goes the same way as the structure TF's last BOS /
 CHoCH (est.). Blocker (c) counts only from the sweep, not the whole day (est.). Daily / weekly limits are
-counters (`Limits`) for the Phase 4 backtest. Not wired yet: the intraday bias line (8.5 Y34).
-Sep–Dec 2026: EURUSD H4 26 → 12 signals, NAS100 H4 11 → 9, XAUUSD H1 37 → 23.
+counters (`Limits`) for the Phase 4 backtest. Intraday bias line (8.5 Y34), added the same day: once
+an H1 candle closes below yesterday's 50% (known at its close), that day's longs become alerts, unless a
+later H1 close goes back above (the latest close through counts, est.); mirror for shorts. A short that
+was an alert only for the bias (counter-trend / weekly against) is promoted when the line was lost
+downwards today and its TP2 reaches PDL (est.); it then goes through the grade, 2R and every filter.
+Mirror for longs and PDH.
+Sep–Dec 2026, with the bias line: EURUSD H4 26 → 7 signals, NAS100 H4 11 → 7, XAUUSD H1 37 → 30 (18 of
+them promoted counter-trend trades to PDL / PDH).
 
 ## 6. News-trading model (M4) — v2 SIGNED OFF 2026-12-27
 A short-hold **scalp in the direction of a clear news surprise**, built in Phase 5. It is a lower-priority model than M1–M3 and must prove itself on demo before it is used live (6.9).

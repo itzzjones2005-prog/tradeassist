@@ -27,5 +27,5 @@ def signals(store, symbol: str, stf: str, start: pd.Timestamp, end: pd.Timestamp
         b, _ = zm.zone_setups(inp, start, end, parts, settings, plan=P)
         out = a + b
     out = [s for s in out if s.entry is not None]
-    fl.apply(out, fl.FilterContext.build(inp, P, events))
+    fl.apply(out, fl.FilterContext.build(inp, P, events, settings))
     return sorted(out, key=lambda s: s.known_at)
