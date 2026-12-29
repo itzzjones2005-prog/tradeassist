@@ -96,3 +96,22 @@ def test_commission_in_r():
     path = [(1.0998, 1.1004), (1.1001, 1.1021)]
     t = simulate(buy(), m1(path), s=SimSettings(targets="2R", commission=0.0001))
     assert t.r == pytest.approx(2.0 - 0.1)
+
+
+def test_leg_re_anchors_on_a_new_extreme():
+    # anchor low 1.0990, first extreme 1.1010, then a new extreme 1.1025 before the retrace (TP1 1.1030 not
+    # touched); the order moves to the new leg's 0.705 = 1.1025 - 0.705 * 0.0035
+    path = [(1.0990, 1.1000), (1.0995, 1.1010), (1.1003, 1.1008),   # anchor, extreme, close back = fixed
+            (1.1005, 1.1025), (1.1018, 1.1024), (1.1001, 1.1008),   # new extreme, then fixed again
+            (1.0998, 1.1010), (1.1005, 1.1031), (1.1020, 1.1041), (1.1035, 1.1052)]
+    bars = m1(path)
+    s = buy(plan={"leg_from": T0, "leg_ended": T0 + pd.Timedelta(minutes=3), "leg_end_reason": "new extreme first"})
+    s.known_at = T0 + pd.Timedelta(minutes=3)
+    s.entry = 1.10031                                                # first leg 0.705 (never reached)
+    from tradeassist.backtest.simulator import order_windows
+    w = order_windows(s, bars)
+    assert len(w) >= 2 and w[1][3] == "re-anchored leg" and w[1][2] == pytest.approx(1.1025 - 0.705 * 0.0035)
+    t = simulate(s, bars, ltf=bars)
+    assert t.status == "filled" and t.entry == pytest.approx(w[1][2])
+    no = simulate(s, bars)                                           # without the confirmation TF
+    assert no.status.startswith("not filled: order cancelled (leg ended")

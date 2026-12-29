@@ -745,6 +745,11 @@ A CRT whose C1 is a multi-candle range. Listed as model **M1b** in 1.12.
   closed through, or price makes a new extreme before reaching the zone (a new leg then starts in
   step 9). Which swing anchors a setup's leg is chosen in step 9.
 
+- **Changed 2026-12-29 (Phase 4 step 3):** the re-anchoring is now built in the simulator. When price
+  makes a new extreme before reaching the zone, the order is pulled; the leg keeps the same protected
+  swing, takes the new extreme, and once fixed the limit comes back at its 0.705 (est.: no new PD-array
+  search), only if TP1 is still at least 2R from it; at most 5 re-anchors (est.).
+
 ### 7.5 Refined entry (Y2) [PHASE 4 TEST]
 After the lower-TF confirmation, the confirmation TF becomes the structure TF. Wait for a retrace
 into its key level (the confirmation move's FVG/OB, the OTE zone, or the CISD's 50%; a body close

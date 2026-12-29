@@ -113,7 +113,10 @@ Every primitive gets a "no lookahead" test: its values on a series cut at any ca
    2020-2026 takes about 15 minutes, EURUSD H4 about 6.
 3. Portfolio run and metrics: all signals through the simulator with the 5.4 limits; win rate, average R,
    expectancy, profit factor, max drawdown, losing streaks, by symbol / model / session / grade; equity
-   curve chart.
+   curve chart. **Built 29 Dec, awaiting your review** (`python -m tradeassist.backtest.portfolio FIRST LAST`):
+   one open trade per symbol at a time (est.), New York days for the limits, 1% risk. Fixed on the way: the
+   OTE leg now re-anchors when price makes a new extreme before the zone (7.4); the limit moves to the new
+   leg's 0.705 (est.) if TP1 is still 2R from it. Checked only on Jan-Jun 2020 (in-sample under any split).
 4. Data split, fixed before any result is seen: in-sample, out-of-sample and 3 walk-forward windows
    written into config; the pass / fail bar from "How we test" as code.
 5. Core test: the bare model (C2 sweep into an HTF key level, LTF CISD, protected-swing stop, fixed 2R

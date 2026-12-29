@@ -54,6 +54,13 @@ class SimSettings:
     max_wait: pd.Timedelta = pd.Timedelta(days=2)
     max_hold: pd.Timedelta = pd.Timedelta(days=5)
 
+    @classmethod
+    def from_config(cls, cfg: dict | None = None, **kw) -> "SimSettings":
+        from ..config import load_settings
+        bt = (cfg if cfg is not None else load_settings()).get("backtest", {}) or {}
+        return cls(slippage_points=float(bt.get("slippage_points", 0.0)),
+                   commission=float(bt.get("commission", 0.0)), **kw)
+
 
 @dataclass
 class Trade:
@@ -72,9 +79,10 @@ class Trade:
     r_gross: float = 0.0
     exits: list = field(default_factory=list)   # (time, portion, price, why)
     alert_only: bool = False
+    structure_tf: str = ""
 
     def to_dict(self) -> dict:
-        return {"symbol": self.symbol, "model": self.model, "side": "buy" if self.side == 1 else "sell",
+        return {"symbol": self.symbol, "tf": self.structure_tf, "model": self.model, "side": "buy" if self.side == 1 else "sell",
                 "grade": self.grade, "stars": self.stars, "signal_at": self.signal_at, "filled_at": self.filled_at,
                 "exit_at": self.exit_at, "status": self.status, "entry": self.entry, "stop": self.stop,
                 "r": round(self.r, 4), "r_gross": round(self.r_gross, 4), "alert_only": self.alert_only,
@@ -91,15 +99,54 @@ def _friday_noon(t: pd.Timestamp) -> pd.Timestamp:
     return f.tz_convert("UTC")
 
 
+def order_windows(sig: Signal, ltf: pd.DataFrame | None, min_rr: float = 2.0, max_legs: int = 5) -> list[tuple]:
+    """When the limit order is working, and at what price (7.4). The first leg's order runs from the signal
+    until its leg ends. If it ended because price made a new extreme before the zone, the leg re-anchors:
+    same protected swing, new extreme, fixed once a candle closes back below the extreme candle's low (bull)
+    on the confirmation TF; the order is pulled meanwhile and comes back at the new leg's 0.705 (est.: no
+    new PD-array search) from the close of the fixing candle, if TP1 is still at least `min_rr` from it.
+    Returns [(from, until or None, entry or None, note)]; an entry of None = stop looking (the note says why)."""
+    p = sig.plan or {}
+    end, why = p.get("leg_ended"), p.get("leg_end_reason", "")
+    end = end if end is not None and pd.notna(end) else None
+    out = [(sig.known_at, end, float(sig.entry), "first leg")]
+    if ltf is None or end is None or len(ltf) < 2 or p.get("leg_from") is None:
+        return out
+    from ..primitives import sessions as ses
+    lstep = ltf.index[1] - ltf.index[0]
+    pos = lambda t: int(ltf.index.searchsorted(t, side="right")) - 1
+    ap, d = pos(p["leg_from"]), sig.side
+    for _ in range(max_legs):
+        if why != "new extreme first":
+            break
+        leg = ses.ote_leg(ltf, ap, d, start_pos=max(pos(end), ap + 1))
+        if leg is None:
+            out.append((end, None, None, "no new leg formed (protected swing broke, or never fixed)"))
+            break
+        start = leg["fixed_at"] + lstep
+        e2 = float(leg["levels"][0.705])
+        risk2 = (e2 - sig.stop) * d
+        if sig.tp1 is not None and (risk2 <= 0 or (sig.tp1 - e2) * d / risk2 < min_rr - 1e-9):
+            out.append((start, None, None, f"re-anchored leg: TP1 under {min_rr:g}R"))
+            break
+        end, why = leg["ended_at"], leg["end_reason"]
+        end = end if pd.notna(end) else None
+        out.append((start, end, e2, "re-anchored leg"))
+        if end is None:
+            break
+    return out
+
+
 def simulate(sig: Signal, m1: pd.DataFrame, stf: pd.DataFrame | None = None,
-             s: SimSettings = SimSettings()) -> Trade:
+             s: SimSettings = SimSettings(), ltf: pd.DataFrame | None = None) -> Trade:
     """Simulate one planned signal on M1 candles `m1` (must cover the signal time onwards). `stf` = the
-    structure-TF candles, needed for the CRT runner rule and time exit."""
+    structure-TF candles, needed for the CRT runner rule and time exit; `ltf` = the confirmation-TF
+    candles, needed to re-anchor the OTE leg (without it the order is cancelled when the first leg ends)."""
     d, e, sl = sig.side, float(sig.entry), float(sig.stop)
     risk = (e - sl) * d
     p = sig.plan or {}
     tr = Trade(sig.symbol, sig.model, d, str(sig.grade), len(sig.stars), sig.known_at, e, sl,
-               alert_only=sig.alert_only)
+               alert_only=sig.alert_only, structure_tf=sig.structure_tf)
     if risk <= 0:
         tr.status = "not filled: bad plan"
         return tr
@@ -107,7 +154,7 @@ def simulate(sig: Signal, m1: pd.DataFrame, stf: pd.DataFrame | None = None,
     slip = s.slippage_points * pt
     # targets and portions
     if s.targets == "2R":
-        legs = [(e + d * 2 * risk, 1.0, "2R")]
+        legs = [(e + d * 2 * risk, 1.0, "2R")]      # moved with the entry if the leg re-anchors
     else:
         t1, t2, run = sig.tp1, sig.tp2, sig.runner
         if t1 is None:
@@ -128,9 +175,7 @@ def simulate(sig: Signal, m1: pd.DataFrame, stf: pd.DataFrame | None = None,
     # order lifetime
     t0 = sig.known_at
     cancel_at = min(t0 + s.max_wait, _friday_noon(t0))
-    leg_end = p.get("leg_ended")
-    if leg_end is not None and pd.notna(leg_end):
-        cancel_at = min(cancel_at, leg_end)
+    windows = order_windows(sig, ltf)
     if crt and s.time_exit:
         cancel_at = min(cancel_at, exp_end)
     bars = m1[(m1.index >= t0) & (m1.index < t0 + s.max_wait + s.max_hold)]
@@ -158,16 +203,30 @@ def simulate(sig: Signal, m1: pd.DataFrame, stf: pd.DataFrame | None = None,
         if filled is None:
             if t >= cancel_at:
                 tr.status = "not filled: order cancelled (" + (
-                    "leg ended" if leg_end is not None and pd.notna(leg_end) and t >= leg_end else
                     "time exit" if crt and s.time_exit and t >= exp_end else
                     "Friday 12:00 NY" if t >= _friday_noon(t0) else "no fill in time") + ")"
                 return tr
+            w = next((x for x in windows if x[0] <= t and (x[1] is None or t < x[1])), None)
+            last = windows[-1]
+            if w is None and t >= last[0] and (last[2] is None or (last[1] is not None and t >= last[1])):
+                tr.status = "not filled: order cancelled (" + (
+                    last[3] if last[2] is None else "leg ended") + ")"
+                return tr
+            if w is not None and w[2] is None:
+                w = None
+            ent = w[2] if w is not None else None
             first_tp = legs[0][0]
+            through = ent is not None and ((ask_lo <= ent) if d == 1 else (h[k] >= ent))
             if (h[k] >= first_tp) if d == 1 else (ask_lo <= first_tp):
-                if not ((ask_lo <= e) if d == 1 else (h[k] >= e)):
+                if not through:
                     tr.status = "not filled: price reached TP1 first"
                     return tr
-            if (ask_lo <= e) if d == 1 else (h[k] >= e):
+            if through:
+                if ent != e:                                # re-anchored entry
+                    e, risk = ent, (ent - sl) * d
+                    tr.entry = e
+                    if s.targets == "2R":
+                        legs = [(e + d * 2 * risk, 1.0, "2R")]
                 filled = k
                 tr.filled_at = t
                 # the stop can trigger on the fill candle
