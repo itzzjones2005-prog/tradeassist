@@ -111,13 +111,29 @@ def test_d1_c3_days_and_asia_rule():
     assert not C.asia_allowed(idx[3] + pd.Timedelta(hours=2), 1, days)
 
 
-def test_amd_properties_on_random_walk():
-    df = walk(n=2000)
-    df.index = pd.date_range("2026-01-05", periods=len(df), freq="15min", tz="UTC", name="time")
-    am = C.amd(df)
-    assert len(am) > 0
-    for r in am.itertuples():
-        assert r.sweep_at <= r.known_at and r.range_end < r.sweep_at
-        assert (r.extreme < r.range_low) if r.direction == 1 else (r.extreme > r.range_high)
-        close = df.close.at[r.known_at]
-        assert (close > r.range_low) if r.direction == 1 else (close < r.range_high)
+RANGE = [(100, 100.2, 99.8, 100.1), (100.1, 100.3, 99.8, 99.9), (99.9, 100.2, 99.7, 100.0), (100.0, 100.3, 99.8, 100.2),
+         (100.2, 100.5, 100.0, 100.1),                                     # 4: range high 100.5
+         (100.1, 100.2, 99.7, 99.8), (99.8, 100.0, 99.5, 99.9),            # 6: range low 99.5
+         (99.9, 100.2, 99.7, 100.1), (100.1, 100.3, 99.8, 99.9), (99.9, 100.1, 99.7, 99.8)]
+WARM = [(115 - 0.5 * k, 115 - 0.5 * k + 0.1, 114.4 - 0.5 * k, 114.5 - 0.5 * k) for k in range(30)]   # a clean fall:
+# no consolidation, and the size unit (average ATR over up to 100 candles) needs 25 candles first
+AMD_ROWS = WARM + RANGE + [(99.8, 99.9, 98.8, 99.0),                              # 10: manipulation below range and day open
+                    (99.0, 100.3, 98.9, 100.2),                            # 11: displacement back inside
+                    (100.2, 101.2, 100.1, 101.0), (101.0, 101.8, 100.9, 101.6), (101.6, 101.7, 101.0, 101.2)]
+
+
+def test_amd_accumulation_manipulation_distribution():
+    df = frame(AMD_ROWS, start="2026-11-02 00:00")
+    am = C.amd(df, atr=pd.Series(1.0, index=df.index))
+    r = am.iloc[0]
+    x = lambda k: df.index[30 + k]
+    assert (r.source, r.direction, r.range_high, r.range_low) == ("consolidation", 1, 100.5, 99.5)
+    assert r.range_end == x(9) and r.sweep_at == x(10) and r.extreme == 98.8
+    assert r.known_at == x(11) and r.dist_extreme == 101.8 and r.dist_end == x(13)
+    assert r.tp1_at == x(11) and r.tp2_at == x(12) and pd.isna(r.failed_at)
+
+
+def test_amd_needs_the_move_back_inside():
+    rows = AMD_ROWS[:41] + [(99.0, 99.2, 98.5, 98.6)] * 4                 # keeps going down: a breakout
+    df = frame(rows, start="2026-11-02 00:00")
+    assert C.amd(df, atr=pd.Series(1.0, index=df.index)).query("direction == 1").empty

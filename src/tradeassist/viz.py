@@ -49,6 +49,7 @@ class Box:
     label: str | None = None        # text at the right end (fib levels)
     fill: bool = True               # False = lines only, no background
     width: float = 1.0
+    label_below: bool = False       # True = label under the box's lower right corner
 
 
 @dataclass
@@ -140,7 +141,11 @@ function drawBoxes() {{
     if (b.top === b.bottom) {{ g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y1); g.stroke(); }}
     else g.strokeRect(x1, y1, x2 - x1, y2 - y1);
     if (b.label) {{ g.globalAlpha = 1; g.fillStyle = b.color; g.font = '11px sans-serif'; g.textBaseline = 'middle';
-      g.textAlign = 'right'; g.fillText(b.label, x2 - 2, y1 - 6); g.textAlign = 'left'; }}
+      g.textAlign = 'right';
+      // a box label that doesn't fit under its box shows only its first letter (zoom in for the full word)
+      const txt = (b.below && g.measureText(b.label).width > (x2 - x1) * 2.0) ? b.label[0] : b.label;
+      if (b.below) g.fillText(txt, x2, Math.max(y1, y2) + 9); else g.fillText(txt, x2 - 2, y1 - 6);
+      g.textAlign = 'left'; }}
     if (b.mid !== null) {{
       const ym = series.priceToCoordinate(b.mid);
       g.globalAlpha = 0.7; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x1, ym); g.lineTo(x2, ym); g.stroke();
@@ -176,7 +181,7 @@ def _box(df: pd.DataFrame, b: Box) -> dict | None:
     if i >= len(df) or j < i:
         return None
     return {"a": i, "b": j, "top": b.top, "bottom": b.bottom, "mid": b.mid, "color": b.color, "dashed": b.dashed,
-            "label": b.label, "fill": b.fill, "width": b.width}
+            "label": b.label, "fill": b.fill, "width": b.width, "below": b.label_below}
 
 
 def _precision(df: pd.DataFrame) -> int:

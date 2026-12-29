@@ -646,24 +646,23 @@ def amd_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, 
     fmt = lambda t: "" if pd.isna(t) else f"{t:%a %d %b %H:%M}"
     am = crtm.amd(df)
     am = am[(am.known_at >= a) & (am.known_at < b)]
-    layers = []
-    for src, color in (("asia", "#6a1b9a"), ("consolidation", "#5d4037")):
-        q = am[am.source == src]
-        boxes, marks, rows = [], [], []
-        for t, r in q.iterrows():
-            up = r.direction > 0
-            end = r.known_at + pd.Timedelta(minutes=tf.minutes * 12)
-            boxes += [Box(r.range_start, end, r.range_high, r.range_high, color, fill=False),
-                      Box(r.range_start, end, r.range_low, r.range_low, color, fill=False),
-                      Box(r.range_start, end, r.range_mid, r.range_mid, color, fill=False, dashed=True),
-                      Box(r.sweep_at, end, r.extreme, r.extreme, "#e53935", fill=False, dashed=True)]
-            marks.append(Marker(r.known_at, "belowBar" if up else "aboveBar", "#00897b" if up else "#d81b60",
-                                "arrowUp" if up else "arrowDown", "AMD"))
-            rows.append({"range": src, "from (UTC)": fmt(r.range_start), "high": r.range_high, "low": r.range_low,
-                         "side": "bull" if up else "bear", "swept (UTC)": fmt(r.sweep_at), "day open": r.day_open,
-                         "manipulation extreme": r.extreme, "back inside (UTC)": fmt(r.known_at),
-                         "TP1 (mid)": round(r.tp1, 5), "TP2": r.tp2})
-        layers.append(Layer(f"AMD from the {src} range", marks, rows, True, boxes))
+    boxes, rows = [], []
+    step = pd.Timedelta(minutes=tf.minutes)
+    for t, r in am.iterrows():
+        up = r.direction > 0
+        man_top, man_bot = (r.range_low, r.extreme) if up else (r.extreme, r.range_high)
+        dist_top, dist_bot = (r.dist_extreme, r.range_low) if up else (r.range_high, r.dist_extreme)
+        dist_end = max(r.dist_end, r.known_at + step)
+        boxes += [Box(r.range_start, r.range_end, r.range_high, r.range_low, "#78909c", label="Accumulation", label_below=True),
+                  Box(r.sweep_at, r.known_at, man_top, man_bot, "#fb8c00", label="Manipulation", label_below=True),
+                  Box(r.known_at, dist_end, dist_top, dist_bot, "#26a69a" if up else "#ef5350",
+                      label="Distribution", label_below=True)]
+        rows.append({"side": "bull" if up else "bear", "accumulation (UTC)": f"{fmt(r.range_start)} - {fmt(r.range_end)}",
+                     "range high": r.range_high, "range low": r.range_low, "manipulation from (UTC)": fmt(r.sweep_at),
+                     "manipulation extreme": r.extreme, "back inside (UTC)": fmt(r.known_at),
+                     "distribution reached": r.dist_extreme, "TP1 (50%) hit": fmt(r.tp1_at),
+                     "TP2 (other side) hit": fmt(r.tp2_at), "failed": fmt(r.failed_at)})
+    layers = [Layer("AMD: accumulation, manipulation, distribution", [], rows, True, boxes)]
     d1 = store.load(symbol, Timeframe.parse("D1"), start=a - pd.Timedelta(days=20), end=b)
     lr = crtm.london_reversals(df, d1, find_cisd(df))
     lr = lr[(lr.known_at >= a) & (lr.known_at < b)]
@@ -679,9 +678,10 @@ def amd_layers(df: pd.DataFrame, a: pd.Timestamp, b: pd.Timestamp, symbol: str, 
     return _clip(layers, a, b)
 
 
-AMD_NOTES = ("<b>AMD</b> (range CRT): the Asia range (purple) or a detected consolidation (brown) is swept beyond the "
-             "day's open, then a displacement candle closes back inside (arrow). Lines = range high / low / 50%; red "
-             "dashed = the manipulation extreme (protected swing). TP1 = the range's 50%, TP2 = the other side. "
+AMD_NOTES = ("<b>AMD</b>: grey box = <b>accumulation</b> (a consolidation of at least 8 candles); orange = "
+             "<b>manipulation</b> (the false break out of it, beyond the day's open, until a displacement candle closes "
+             "back inside); green / red = <b>distribution</b> (the move the other way, to the furthest price reached "
+             "before a close back past the manipulation extreme). TP1 = the range's 50%, TP2 = the other side. "
              "<b>LR</b> = London-reversal day: London took the previous day's high or low, a CISD printed inside London, "
              "and New York closed beyond London's close (labelled after the day). The last table lists the days the "
              "Asia rule allows signals. The consolidation rule uses 1.5 x the swing size unit (ATR-based, spec 7.3).")

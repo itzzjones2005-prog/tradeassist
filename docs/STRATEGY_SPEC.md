@@ -634,8 +634,8 @@ threshold is a setting. Items marked **[PHASE 4 TEST]** are measured, not assume
 
 ### 7.3 AMD: the range CRT (Y9) [CONFIRMED]
 A CRT whose C1 is a multi-candle range. Listed as model **M1b** in 1.12.
-- **Accumulation (range):** either the **Asia range** (20:00–00:00 NY) for the London/NY day,
-  or a **detected consolidation**: ≥ 8 candles with high-to-low width ≤ 1.5 × the size unit
+- **Accumulation (range):** ~~either the **Asia range** (20:00–00:00 NY) for the London/NY day, or~~
+  **changed 2026-12-29 (your chart review): consolidation only**, a **detected consolidation**: ≥ 8 candles with high-to-low width ≤ 1.5 × the size unit
   (1.10), bounded by raw fractals.
 - **Manipulation:** price trades beyond one side of the range, **beyond the higher-TF candle's
   open** in the opposite direction (below it for buys), then a candle meeting the 1.11
@@ -645,7 +645,10 @@ A CRT whose C1 is a multi-candle range. Listed as model **M1b** in 1.12.
 - **Protected swing:** the manipulation extreme (confirmed as in 7.1).
 - **Entry triggers (all three):** the IFVG formed by the move back in; the OTE of the return
   leg (7.4); a lower-TF CISD (1.7 A). The alert says which fired; Phase 4 measures each.
-- **Built 2026-12-29 (step 9):** the day's open = the first candle of the Deriv (UTC) day. A
+- **Built 2026-12-29 (step 9):** distribution = the move after the close back inside, to the furthest
+  price reached before a close back beyond the manipulation extreme (48 candles at most). Drawn as
+  three shaded boxes labelled Accumulation, Manipulation, Distribution. The day's open = the first
+  candle of the Deriv (UTC) day. A
   consolidation's high and low must not sit on its first or last two candles (so both are swing
   points, est.). The move back in = the first displacement move (1.11) closing back inside within 24
   candles of the sweep; closing out of the other side first = no setup. The three entry triggers are

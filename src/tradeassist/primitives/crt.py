@@ -19,8 +19,8 @@ finds the pieces.
   closes (C2 closure) or before C3 closes with C3 closing beyond its line (C3 closure). The C2 entry
   check (sweep wick under 25% of C2's range so far, est.) and the projection anchors (7.6) come
   with it.
-* AMD range CRT (7.3): Asia range or a detected consolidation, swept beyond the day's open, then a
-  displacement move back inside.
+* AMD range CRT (7.3): a detected consolidation (accumulation), swept beyond the day's open
+  (manipulation), then a displacement move back inside and the move the other way (distribution).
 * Helpers: projections (7.6), early / late entry (8.6), the C1-C3 dealing range (8.5), continuation
   blockers (8.5), the Asia rule and London-reversal label (8.5), the next HTF swing (8.6 TP2).
 
@@ -39,7 +39,7 @@ import pandas as pd
 
 from .displacement import displacement
 from .indicators import atr as _atr
-from .liquidity import session_levels, trading_days
+from .liquidity import trading_days
 from .sessions import NY
 from .swings import size_unit
 
@@ -67,6 +67,7 @@ class CRTSettings:
     consol_len: int = 8               # 7.3 consolidation: at least 8 candles ...
     consol_unit: float = 1.5          # ... no wider than 1.5 x the size unit (1.10)
     amd_follow: int = 24              # candles allowed between the sweep and the move back in
+    dist_max: int = 48                # candles watched for the distribution leg
     blocker_len: int = 8              # 8.5 blocker (a): last 8 LTF candles ...
     blocker_atr: float = 1.5          # ... inside a range under 1.5 x ATR (est.)
 
@@ -389,14 +390,19 @@ def consolidations(df: pd.DataFrame, settings: CRTSettings = CRTSettings(), atr:
         hp, lp = i + int(np.argmax(h[i:j + 1])), i + int(np.argmin(l[i:j + 1]))
         if i + 2 <= hp <= j - 2 and i + 2 <= lp <= j - 2:
             spans.append((i, j))
-        i = j + 1
+            i = j + 1
+        else:
+            i += 1                         # try again from the next candle
     return spans
 
 
 def amd(df: pd.DataFrame, settings: CRTSettings = CRTSettings(), atr: pd.Series | None = None) -> pd.DataFrame:
-    """AMD setups. Columns: source (asia / consolidation), direction, range_high, range_low, range_mid,
+    """AMD setups: accumulation = a detected consolidation, manipulation = the false break out of it,
+    distribution = the move the other way. Columns: source, direction, range_high, range_low, range_mid,
     range_start, range_end, day_open, sweep_at, extreme (protected swing), known_at / known_pos (the
-    displacement candle closing back inside), tp1 (mid), tp2 (opposite side)."""
+    displacement candle closing back inside), tp1 (mid), tp2 (opposite side), and the distribution
+    outcome: dist_extreme / dist_end (furthest price reached before a close back beyond the
+    manipulation extreme, within `dist_max` candles), tp1_at, tp2_at, failed_at."""
     s = settings
     a = _atr(df) if atr is None else atr
     o, h, l, c = (df[k].to_numpy(float) for k in ("open", "high", "low", "close"))
@@ -405,11 +411,7 @@ def amd(df: pd.DataFrame, settings: CRTSettings = CRTSettings(), atr: pd.Series 
     dpos, ddir = disp.known_pos.to_numpy(int), disp.direction.to_numpy(int)
     day_key = idx.normalize()
     first_of_day = pd.Series(np.arange(n), index=idx).groupby(day_key).transform("min").to_numpy()
-    ranges = []
-    sl = session_levels(df, {"asia": (20 * 60, 24 * 60)})
-    for st, g in sl.groupby("start"):
-        hi, lo = g[g.side == "high"].iloc[0], g[g.side == "low"].iloc[0]
-        ranges.append(("asia", hi.price, lo.price, st, int(hi.known_pos) - 1))
+    ranges = []                    # the Asia range was dropped as a source on 2026-12-29 (your call)
     for i, j in consolidations(df, s, a):
         ranges.append(("consolidation", h[i:j + 1].max(), l[i:j + 1].min(), idx[i], j))
     rows = []
@@ -436,13 +438,23 @@ def amd(df: pd.DataFrame, settings: CRTSettings = CRTSettings(), atr: pd.Series 
                 continue
             kp = int(dpos[back[0]])
             ext = l[sp:kp + 1].min() if d == 1 else h[sp:kp + 1].max()
-            rows.append([src, d, rh, rl, (rh + rl) / 2, start, idx[last], day_open, idx[sp], ext, idx[kp], kp,
-                         (rh + rl) / 2, rh if d == 1 else rl])
+            mid, tp2 = (rh + rl) / 2, (rh if d == 1 else rl)
+            stop = min(n, kp + 1 + s.dist_max)
+            bad = _first((c[kp + 1:stop] < ext) if d == 1 else (c[kp + 1:stop] > ext), 0)
+            seg_end = kp + 1 + bad if bad >= 0 else stop
+            seg = slice(kp, max(seg_end, kp + 1))
+            dp = kp + (int(np.argmax(h[seg])) if d == 1 else int(np.argmin(l[seg])))
+            dext = h[dp] if d == 1 else l[dp]
+            t = lambda k0: idx[kp + k0] if k0 >= 0 else pd.NaT
+            hit1 = _first((h[kp:seg.stop] >= mid) if d == 1 else (l[kp:seg.stop] <= mid), 0)
+            hit2 = _first((h[kp:seg.stop] >= tp2) if d == 1 else (l[kp:seg.stop] <= tp2), 0)
+            rows.append([src, d, rh, rl, mid, start, idx[last], day_open, idx[sp], ext, idx[kp], kp, mid, tp2,
+                         dext, idx[dp], t(hit1), t(hit2), idx[kp + 1 + bad] if bad >= 0 else pd.NaT])
             break
     out = pd.DataFrame(rows, columns=["source", "direction", "range_high", "range_low", "range_mid", "range_start",
                                       "range_end", "day_open", "sweep_at", "extreme", "known_at", "known_pos",
-                                      "tp1", "tp2"])
-    for col in ("range_start", "range_end", "sweep_at", "known_at"):
+                                      "tp1", "tp2", "dist_extreme", "dist_end", "tp1_at", "tp2_at", "failed_at"])
+    for col in ("range_start", "range_end", "sweep_at", "known_at", "dist_end", "tp1_at", "tp2_at", "failed_at"):
         out[col] = pd.to_datetime(out[col], utc=True)
     out.index = pd.DatetimeIndex(out.known_at, name="time")
     return out.sort_index(kind="stable")
