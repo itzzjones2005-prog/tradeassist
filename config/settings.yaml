@@ -50,3 +50,19 @@ backtest:                      # Phase 4
   commission: 0.0              # confirmed 2026-12-29 from the MT5 History tab: Deriv charges no commission
   slippage_points: 2           # est., on stop and market fills
   # Swap (overnight financing) is charged but small for intraday holds; not modelled yet.
+  # Data split, fixed 29 Dec 2026 before any backtest result was seen (Phase 4 step 4). Months inclusive.
+  split:
+    in_sample: ["2020-01", "2023-12"]       # tuning: est. numbers are set here, then frozen
+    out_of_sample: ["2024-01", "2026-08"]   # the test; never used for tuning
+    # three consecutive out-of-sample windows (rules stay frozen; no re-tuning between them)
+    walk_forward: [["2024-01", "2024-12"], ["2025-01", "2025-12"], ["2026-01", "2026-08"]]
+    # seen while building Phase 3 (blind review, filter counts, the step 1 run): kept out of both
+    excluded: ["2026-09", "2026-12"]
+  # Pass / fail bar ("How we test", agreed 2026-12-28): all must hold on the out-of-sample trades.
+  bar:
+    min_trades: 200                # all symbols together
+    min_expectancy_r: 0.2          # average R per trade, after costs
+    min_profit_factor: 1.3
+    max_drawdown_r: 15.0
+    min_positive_windows: 2        # of the 3 walk-forward windows
+    no_single_symbol: true         # still positive without the best symbol (est. reading of "not carried by one symbol")

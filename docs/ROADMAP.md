@@ -118,7 +118,14 @@ Every primitive gets a "no lookahead" test: its values on a series cut at any ca
    OTE leg now re-anchors when price makes a new extreme before the zone (7.4); the limit moves to the new
    leg's 0.705 (est.) if TP1 is still 2R from it. Checked only on Jan-Jun 2020 (in-sample under any split).
 4. Data split, fixed before any result is seen: in-sample, out-of-sample and 3 walk-forward windows
-   written into config; the pass / fail bar from "How we test" as code.
+   written into config; the pass / fail bar from "How we test" as code. **Built 29 Dec, awaiting your
+   review** (`backtest.split` and `backtest.bar` in config/settings.yaml; `backtest/split.py`):
+   - in-sample (tuning) 2020-01 to 2023-12: forex and gold only (no index data before 2024);
+   - out-of-sample (the test) 2024-01 to 2026-08, all six markets; walk-forward windows 2024, 2025, Jan-Aug 2026;
+   - Sep-Dec 2026 excluded: already seen in Phase 3 (blind review, filter counts);
+   - "not carried by a single symbol" read as: still positive in total R without the best symbol (est.);
+   - every run touching out-of-sample months is logged in data/backtest/oos_log.csv with its look number
+     (`python -m tradeassist.backtest.portfolio --period out_of_sample` prints PASS / FAIL against the bar).
 5. Core test: the bare model (C2 sweep into an HTF key level, LTF CISD, protected-swing stop, fixed 2R
    target, costs) on in-sample, then out-of-sample. Pass / fail against the bar.
 6. One change at a time: each filter, star, entry, stop, target and management option queued in the spec

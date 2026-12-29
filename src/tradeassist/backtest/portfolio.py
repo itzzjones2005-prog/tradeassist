@@ -215,18 +215,38 @@ c.timeScale().fitContent();
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Simulate saved signals as one account and write a report.")
-    ap.add_argument("first")
-    ap.add_argument("last")
+    ap.add_argument("first", nargs="?", default="", help="first month, or leave out and use --period")
+    ap.add_argument("last", nargs="?", default="")
+    ap.add_argument("--period", default="", help="in_sample, out_of_sample, wf1, wf2 or wf3 (from config)")
     ap.add_argument("--markets", default="", help="e.g. EURUSD:H4,XAUUSD:H1 (default: every market and TF)")
     ap.add_argument("--name", default="")
     a = ap.parse_args(argv)
+    from . import split
+    if a.period:
+        a.first, a.last = split.period(a.period)
+    if not a.first or not a.last:
+        ap.error("give FIRST LAST or --period")
+    oos_a, oos_b = split.period("out_of_sample")
+    touches_oos = pd.Period(a.first, "M") <= pd.Period(oos_b, "M") and pd.Period(a.last, "M") >= pd.Period(oos_a, "M")
     mk = [tuple(x.split(":")) for x in a.markets.split(",") if x] or all_markets()
     from ..config import load_settings
     cfg = load_settings()
     trades = simulate_all(mk, a.first, a.last, SimSettings.from_config(cfg))
     taken, skipped = apply_portfolio(trades, PortfolioSettings(risk_pct=float(cfg["risk"]["risk_per_trade_pct"])))
-    name = a.name or f"run_{a.first}_{a.last}"
-    print(report(name, taken, skipped, trades, f"Markets: {', '.join(f'{s} {t}' for s, t in mk)}; {a.first} to {a.last}."))
+    name = a.name or f"run_{a.period or a.first + '_' + a.last}"
+    notes = f"Markets: {', '.join(f'{s} {t}' for s, t in mk)}; {a.first} to {a.last}."
+    if a.period == "out_of_sample":
+        checks = split.verdict(taken, cfg)
+        split.log_oos_look(name, checks)
+        notes += (f" <b>Out-of-sample test: {'PASS' if split.passed(checks) else 'FAIL'}</b> (look number "
+                  f"{split.looks()} at the test data). " + "; ".join(
+                      f"{c.name} {c.value} (need {c.need}) {'ok' if c.ok else 'NO'}" for c in checks) + ".")
+        for c in checks:
+            print(f"  {'ok ' if c.ok else 'NO '} {c.name}: {c.value} (need {c.need})")
+    elif touches_oos:
+        split.log_oos_look(f"{name} (part of the out-of-sample period: {a.first} to {a.last})", [])
+        notes += f" Note: this run uses out-of-sample months; it is logged (look number {split.looks()})."
+    print(report(name, taken, skipped, trades, notes))
     print(metrics(taken))
     return 0
 
