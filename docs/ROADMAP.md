@@ -64,6 +64,15 @@ Every primitive gets a "no lookahead" test: its values on a series cut at any ca
 
 **Exit gate:** on chosen historical dates, the engine fires the same signals you would have taken by hand.
 
+**Steps** (each with tests and, where there's something to see, a review chart; spec section in brackets):
+1. The `Signal` object and engine settings: grade (B / A / A+, with a one-level downgrade), stars, reasons, warnings, alert-only flag, entry / stop / targets / RR; minimum grade A and minimum 2R from config [1.7 C, 1.9, 3.3]. Tests only, no chart.
+2. Higher-timeframe bias: W1 / D1 / H4 direction from CRT, structure and the draw on liquidity; timeframe conflict, weekly-neutral exception, counter-trend = alert only, "no context"; D1 relevant / failure swings and day type [1.1-1.4, 1.6, 7.8, 7.9]. Review chart `--show bias`.
+3. CRT model (M1, C3 closure, AMD): a setup = a CRT on the structure TF, with the bias and a key level; graded B / A / A+, 50% hold downgrade, stars from the boosters (C2 past 50%, key level, SOT, RSI / MFI, PSP, OTE, projections, killzone, 7-hour profile, time-level opens, FVG) [1.5-1.8, 7.2-7.7, 7.10, 7.11, 8.3, 8.4]. Review chart `--show setups`.
+4. S/R (M2) and S&D (M3) models: zone + lower-TF CHoCH / CISD in the zone; sweep and rejection-candle stars [2.1, 2.2, 3.2]. Same chart.
+5. Entry, stop and targets: OTE retrace entry (PD array in 0.62-0.79, else 0.705), confirmation-close fallback, aggressive entry alert-only; stop beyond the protected swing + 0.1 x ATR (+ spread on sells); TP1 / TP2 / runner to the next DOL; the 2R check and its timing; time exit [3.3, 4.1, 4.2, 1.9, 8.4, 8.6]. Review chart `--show signals`.
+6. Filters and limits: Friday afternoon, bank holidays, continuation blockers, Asia rule, dealing-range half, one signal per setup; the news blackout as a hook for Phase 5; daily / weekly limits as counters for the backtest [5.1-5.4, 8.5].
+7. The scanner over history and the hand check: run the engine over chosen dates, list every signal with its reasons, and compare with the trades you took or skipped on those days (the exit gate).
+
 ## Phase 4: Backtesting and validation
 **Goal:** prove or disprove the edge before trusting it.
 - Event-driven backtester with spread, slippage and commission.
