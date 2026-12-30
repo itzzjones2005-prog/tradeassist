@@ -122,7 +122,11 @@ def excursion(sig, A: dict, ltf: pd.DataFrame, mode: str, slip_pts: float,
     mfe = float((seg.max() - ent * d) / risk) if len(seg) else 0.0
     tr = Trade(sig.symbol, sig.model, d, str(sig.grade), len(sig.stars), sig.known_at, ent, sl,
                alert_only=sig.alert_only, structure_tf=sig.structure_tf, alert_reason=sig.alert_reason)
+    hit2 = np.flatnonzero(seg >= ent * d + 2 * risk)
+    t2 = pd.Timestamp(t[f + 1 + hit2[0]], tz="UTC") if len(hit2) else pd.NaT
     return {"symbol": sig.symbol, "tf": sig.structure_tf, "model": sig.model, "side": d, "signal_at": t0,
+            "entry": float(ent), "stop": sl, "stop_at": pd.Timestamp(t[js], tz="UTC") if js >= 0 else pd.NaT,
+            "t2r_at": t2,
             "filled_at": pd.Timestamp(t[f], tz="UTC"), "mode": mode, "risk_pts": risk / pt,
             "pre_r": float(pre), "mfe_r": mfe, "stopped": stopped, "end_r": float(end_r),
             "full_model": full_model(tr)}
