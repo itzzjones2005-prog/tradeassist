@@ -100,7 +100,8 @@ def _friday_noon(t: pd.Timestamp) -> pd.Timestamp:
     return f.tz_convert("UTC")
 
 
-def order_windows(sig: Signal, ltf: pd.DataFrame | None, min_rr: float = 2.0, max_legs: int = 5) -> list[tuple]:
+def order_windows(sig: Signal, ltf: pd.DataFrame | None, min_rr: float = 2.0, max_legs: int = 5,
+                  level: float = 0.705) -> list[tuple]:
     """When the limit order is working, and at what price (7.4). The first leg's order runs from the signal
     until its leg ends. If it ended because price made a new extreme before the zone, the leg re-anchors:
     same protected swing, new extreme, fixed once a candle closes back below the extreme candle's low (bull)
@@ -125,7 +126,7 @@ def order_windows(sig: Signal, ltf: pd.DataFrame | None, min_rr: float = 2.0, ma
             out.append((end, None, None, "no new leg formed (protected swing broke, or never fixed)"))
             break
         start = leg["fixed_at"] + lstep
-        e2 = float(leg["levels"][0.705])
+        e2 = float(leg["levels"][level])
         risk2 = (e2 - sig.stop) * d
         if sig.tp1 is not None and (risk2 <= 0 or (sig.tp1 - e2) * d / risk2 < min_rr - 1e-9):
             out.append((start, None, None, f"re-anchored leg: TP1 under {min_rr:g}R"))
