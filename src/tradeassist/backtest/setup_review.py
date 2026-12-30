@@ -12,6 +12,7 @@ Each chart is the confirmation TF (M15) with an RSI pane:
 from __future__ import annotations
 
 import html
+import re
 import math
 import json
 import random
@@ -26,6 +27,7 @@ from ..primitives.indicators import rsi as rsi_ind
 from ..strategy.plan import point_size
 from . import explore, runner
 from .portfolio import in_core
+from .simulator import order_windows
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "data" / "backtest" / "explore" / "setup_review.html"
@@ -84,6 +86,18 @@ def build(sel: pd.DataFrame) -> Path:
         show = ltf[(ltf.index >= prior.index[0] - pd.Timedelta(hours=2)) & (ltf.index <= end + pd.Timedelta(hours=4))]
         rr = r.reindex(show.index)
         target = row.entry + d * 2 * abs(row.entry - row.stop)
+        # the M15 entry leg that was filled, its OTE zone (0.62-0.79) and the CISD
+        f15 = lambda t: show.index[max(0, show.index.searchsorted(pd.Timestamp(t), side="right") - 1)]
+        anc = float(p.get("leg_anchor", row.stop))
+        wins = order_windows(sig, ltf, level=0.79)
+        used = next((x for x in wins if x[2] is not None and abs(x[2] - row.entry) < 1e-9), wins[0])
+        ext = (row.entry - 0.79 * anc) / 0.21                        # entry = extreme + 0.79 (anchor - extreme)
+        z62 = ext + 0.62 * (anc - ext)
+        lf = pd.Timestamp(p.get("leg_from", t_sweep))
+        seg = ltf[(ltf.index >= lf) & (ltf.index < used[0])]
+        ext_t = (seg.high.idxmax() if d == 1 else seg.low.idxmin()) if len(seg) else used[0]
+        cisd_t = p.get("cisd_at")
+        lvl = next((float(m.group(1)) for x in sig.reasons for m in [re.search(r"CISD.*?level ([\d.]+)", x)] if m), None)
         won = row.r >= 2
         ex_t = row.t2r_at if won else row.stop_at
         data.append({
@@ -97,9 +111,20 @@ def build(sel: pd.DataFrame) -> Path:
             "prec": max(0, round(-math.log10(point_size(row.symbol, row.entry)))),
             "side": int(d), "sig_t": _ts(show.index[show.index.searchsorted(sig.known_at) - 1]),
             "exit_t": _ts(ex_t.floor("15min")),
+            "leg": [{"time": _ts(f15(lf)), "value": anc}, {"time": _ts(f15(ext_t)), "value": float(ext)}]
+                   if f15(ext_t) > f15(lf) else [],
+            "zone": {"from": _ts(f15(used[0])), "lo": float(min(z62, row.entry)), "hi": float(max(z62, row.entry)),
+                     "z62": float(z62), "z79": float(row.entry)},
+            "cisd": ({"from": _ts(f15(cisd_t)), "to": _ts(f15(sig.known_at)), "level": lvl}
+                     if cisd_t is not None and lvl is not None else None),
+            "reanchored": used[3] != "first leg",
             "markers": sorted([
                 {"time": _ts(show.index[show.index.searchsorted(sig.known_at) - 1]), "position": "aboveBar" if d == -1 else "belowBar",
                  "color": "#555", "shape": "circle", "text": "signal"},
+                {"time": _ts(ts_), "position": "belowBar" if d == 1 else "aboveBar", "color": "#8e24aa",
+                 "shape": "arrowUp" if d == 1 else "arrowDown", "text": "sweep"},
+                *([{"time": _ts(f15(cisd_t)), "position": "aboveBar" if d == 1 else "belowBar", "color": "#fb8c00",
+                    "shape": "circle", "text": "CISD"}] if cisd_t is not None else []),
                 {"time": _ts(row.filled_at.floor("15min")), "position": "aboveBar" if d == -1 else "belowBar",
                  "color": "#1e88e5", "shape": "arrowUp" if d == 1 else "arrowDown", "text": "fill"},
                 {"time": _ts(ex_t.floor("15min")), "position": "aboveBar", "color": "#888", "shape": "square",
@@ -112,7 +137,7 @@ def build(sel: pd.DataFrame) -> Path:
  · signal {sig.known_at:%a %d %b %Y %H:%M} UTC</h2>
 <div class="row"><div class="charts"><div id="p{k}" class="price"></div><div id="r{k}" class="rsi"></div></div>
 <div class="side"><b>Why it's a setup</b><ul>{reasons}</ul><b>Stars ({len(sig.stars)})</b><ul>{stars}</ul>
-<p>Stop {abs(row.entry - row.stop) / point_size(row.symbol, row.entry):.0f} points from the entry.</p>
+<p>Stop {abs(row.entry - row.stop) / point_size(row.symbol, row.entry):.0f} points from the entry.{' <b>Re-anchored leg.</b>' if used[3] != "first leg" else ''}</p>
 <button onclick="reveal({k})">Show the result</button>
 <p id="res{k}" class="res" style="display:none">{'<span class="w">Reached 2R</span>' if won else '<span class="l">Stopped out</span>'}
  ({row.r:+.2f}R) at {ex_t:%a %d %b %H:%M}</p></div></div></div>""")
@@ -126,7 +151,11 @@ def build(sel: pd.DataFrame) -> Path:
 <h1>Divergence setups: chart review (H4, 2020-2023)</h1>
 <div class="sub">{len(cards)} setups with RSI or MFI divergence at the sweep, taken as variant A: 0.79 entry, your stop,
 2R target, today's spreads. Half reached 2R and half were stopped, in random order, the result hidden until you click.
-M15 candles (the confirmation timeframe) with RSI(14) below. The position box starts when the signal fires (the
+M15 candles (the confirmation timeframe) with RSI(14) below. Lower-timeframe confirmation, all on M15: the purple arrow is the sweep's extreme, the orange line
+the CISD level (from the CISD candle to the signal), the grey dashes the entry leg (from the protected swing to the
+leg's extreme), and the blue band its OTE zone from 0.62 to 0.79 (the order sits at 0.79, the band's far edge).
+"Re-anchored" means price made a new extreme first, so the leg and zone were redrawn. Each chart opens zoomed on the setup; scroll to zoom out, drag to see what came after.
+The position box starts when the signal fires (the
 limit order is placed): the blue line is the entry, green up to the 2R target, red down to the stop (flipped for a
 sell). Before you click it runs to the end of the chart; after, it stops at the exit. The dotted line joins the prior extreme (of the 30 candles
 before the sweep) and the sweep's extreme: price made the new extreme, RSI didn't (when only MFI diverged, the RSI
@@ -154,6 +183,16 @@ D.forEach((d, k) => {{
   const tpBox = pc.addBaselineSeries(boxOpts('#43a047', 'rgba(67,160,71,0.22)'));
   const slBox = pc.addBaselineSeries(boxOpts('#e53935', 'rgba(229,57,53,0.22)'));
   tpBox.applyOptions(pf); slBox.applyOptions(pf);
+  // M15 entry leg (grey dashes), OTE zone 0.62-0.79 (blue band, from when the leg is fixed), CISD level (orange)
+  if (d.leg.length) {{ const lg = pc.addLineSeries({{ color:'#424242', lineWidth: 2, lineStyle: 2, lastValueVisible:false, priceLineVisible:false, crosshairMarkerVisible:false }}); lg.setData(d.leg); }}
+  const zt = d.candles.map(c => c.time).filter(t => t >= d.zone.from && t <= d.sig_t + 6*3600);
+  const zb = pc.addBaselineSeries({{ baseValue: {{ type:'price', price: d.zone.z62 }}, lineWidth: 1, topLineColor:'rgba(30,136,229,0.6)', bottomLineColor:'rgba(30,136,229,0.6)',
+    topFillColor1:'rgba(30,136,229,0.16)', topFillColor2:'rgba(30,136,229,0.16)', bottomFillColor1:'rgba(30,136,229,0.16)', bottomFillColor2:'rgba(30,136,229,0.16)',
+    lastValueVisible:false, priceLineVisible:false, crosshairMarkerVisible:false }});
+  zb.applyOptions(pf); zb.setData(zt.map(t => ({{ time: t, value: d.zone.z79 }})));
+  if (d.cisd) {{ const ct = d.candles.map(c => c.time).filter(t => t >= d.cisd.from && t <= d.cisd.to);
+    const cl = pc.addLineSeries({{ color:'#fb8c00', lineWidth: 2, lastValueVisible:false, priceLineVisible:false, crosshairMarkerVisible:false }});
+    cl.applyOptions(pf); cl.setData(ct.map(t => ({{ time: t, value: d.cisd.level }}))); }}
   const enLine = pc.addLineSeries({{ color: '#1e88e5', lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false }});
   d.drawBox = (until) => {{
     const ts = d.candles.map(c => c.time).filter(t => t >= d.sig_t && t <= until);
@@ -173,6 +212,8 @@ D.forEach((d, k) => {{
   pc.timeScale().subscribeVisibleLogicalRangeChange(r => r && rc.timeScale().setVisibleLogicalRange(r));
   rc.timeScale().subscribeVisibleLogicalRangeChange(r => r && pc.timeScale().setVisibleLogicalRange(r));
   pc.timeScale().fitContent();
+  // open zoomed on the setup: from just before the prior extreme to 10 hours after the signal (scroll to see more)
+  pc.timeScale().setVisibleRange({{ from: d.pdiv[0].time - 3600, to: Math.min(d.sig_t + 10*3600, d.candles[d.candles.length-1].time) }});
   charts.push([cs, d]);
 }});
 function reveal(k) {{ document.getElementById('res'+k).style.display = 'block'; const [cs, d] = charts[k]; cs.setMarkers(d.markers); d.drawBox(d.exit_t); }}
