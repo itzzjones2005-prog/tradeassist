@@ -43,10 +43,21 @@ def _first(mask: np.ndarray, a: int, b: int) -> int:
     return a + j if mask[a + j] else -1
 
 
+def arrays(m1: pd.DataFrame, pt: float, spread_floor_pts: float = 0.0) -> dict:
+    """The M1 candles as numpy arrays, with the ask side precomputed. spread_floor_pts: the spread is at
+    least this many points (to test at today's spreads)."""
+    A = {"t": m1.index.as_unit("ns").asi8,
+         **{k: m1[col].to_numpy(float) for k, col in (("o", "open"), ("h", "high"), ("l", "low"), ("c", "close"))}}
+    A["spr"] = np.maximum(m1.spread.to_numpy(float), spread_floor_pts) * pt
+    A["ask_lo"], A["ask_hi"], A["ask_o"] = A["l"] + A["spr"], A["h"] + A["spr"], A["o"] + A["spr"]
+    return A
+
+
 def excursion(sig, A: dict, ltf: pd.DataFrame, mode: str, slip_pts: float,
-              max_wait=pd.Timedelta(days=2), max_hold=pd.Timedelta(days=5)) -> dict | None:
-    """A = numpy arrays of the symbol's M1 candles: t (int64 ns), o, h, l, c, spr (price units)."""
-    d, sl = sig.side, float(sig.stop)
+              max_wait=pd.Timedelta(days=2), max_hold=pd.Timedelta(days=5),
+              stop: float | None = None, wins: list | None = None) -> dict | None:
+    """A = arrays(); stop = a different stop price (else the plan's); wins = precomputed order windows."""
+    d, sl = sig.side, float(sig.stop if stop is None else stop)
     pt = point_size(sig.symbol, float(sig.entry))
     slip = slip_pts * pt
     t = A["t"]
@@ -56,14 +67,17 @@ def excursion(sig, A: dict, ltf: pd.DataFrame, mode: str, slip_pts: float,
     if i0 >= len(t) - 1:
         return None
     o, h, l, c, sp = A["o"], A["h"], A["l"], A["c"], A["spr"]
-    ask_lo, ask_hi, ask_o = l + sp, h + sp, o + sp
+    if "ask_lo" in A:
+        ask_lo, ask_hi, ask_o = A["ask_lo"], A["ask_hi"], A["ask_o"]
+    else:
+        ask_lo, ask_hi, ask_o = l + sp, h + sp, o + sp
     # ---- the fill
     if mode == "market":
         f, ent = i0, (o[i0] if d == -1 else ask_o[i0]) + d * slip
     else:
         p = sig.plan or {}
         lvl = 0.705 if mode == "plan" else float(mode)
-        wins = order_windows(sig, ltf, level=lvl)
+        wins = list(wins) if wins is not None else order_windows(sig, ltf, level=lvl)
         if mode != "plan":
             ote = p.get("ote") or {}
             if lvl not in ote:
@@ -128,9 +142,7 @@ def _run_symbol(symbol: str, first: str, last: str, slip_pts: float) -> pd.DataF
     b = (pd.Period(last, "M") + 1).start_time.tz_localize("UTC") + pd.Timedelta(days=10)
     m1 = st.load(symbol, "M1", start=a, end=b)
     pt = point_size(symbol, float(m1.close.iloc[0]))
-    A = {"t": m1.index.as_unit("ns").asi8,
-         **{k: m1[col].to_numpy(float) for k, col in (("o", "open"), ("h", "high"), ("l", "low"), ("c", "close"))},
-         "spr": m1.spread.to_numpy(float) * pt}
+    A = arrays(m1, pt)
     rows = []
     for tf in TFS:
         sigs = [s for s in runner.load(symbol, tf, first, last) if in_core(s)]
@@ -169,3 +181,58 @@ def table(df: pd.DataFrame, by: str = "mode") -> pd.DataFrame:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# ---- variant run: divergence required, 0.79 entry, stop options, spread floors (Phase 4 step 5) -------------
+
+STOPS = {"plan": None, "stf 0.1 ATR": 0.1, "stf 0.25 ATR": 0.25, "stf 0.5 ATR": 0.5}
+FLOOR_2026 = {"EURUSD": 3, "GBPUSD": 3, "USDJPY": 3, "XAUUSD": 15}     # median 2026 spreads, points
+
+
+def has_divergence(s) -> bool:
+    return any("divergence at the sweep" in x for x in s.stars)
+
+
+def _atr(df: pd.DataFrame, n: int = 14) -> pd.Series:
+    pc = df.close.shift()
+    tr = pd.concat([df.high - df.low, (df.high - pc).abs(), (df.low - pc).abs()], axis=1).max(axis=1)
+    return tr.rolling(n).mean()
+
+
+def _run_variants(symbol: str, first: str, last: str, slip_pts: float) -> pd.DataFrame:
+    from ..data.history import HistoryStore
+    from ..strategy.crt_model import CONFIRM_TF
+    st = HistoryStore(ROOT / "data" / "history")
+    a = pd.Period(first, "M").start_time.tz_localize("UTC")
+    b = (pd.Period(last, "M") + 1).start_time.tz_localize("UTC") + pd.Timedelta(days=10)
+    m1 = st.load(symbol, "M1", start=a, end=b)
+    pt = point_size(symbol, float(m1.close.iloc[0]))
+    AS = {"data": arrays(m1, pt), "2026 spreads": arrays(m1, pt, FLOOR_2026.get(symbol, 0))}
+    rows = []
+    for tf in TFS:
+        sigs = [s for s in runner.load(symbol, tf, first, last) if in_core(s) and has_divergence(s)]
+        ltf = st.load(symbol, CONFIRM_TF.get(tf, tf), start=a - pd.Timedelta(days=30), end=b)
+        stf = st.load(symbol, tf, start=a - pd.Timedelta(days=60), end=b)
+        atr = _atr(stf)
+        step = stf.index[1] - stf.index[0]
+        for s in sigs:
+            wins = order_windows(s, ltf, level=0.79)
+            closed = atr[atr.index + step <= s.known_at]           # structure candles closed by the signal
+            if closed.empty or pd.isna(closed.iloc[-1]):
+                continue
+            anchor = float((s.plan or {}).get("leg_anchor", s.stop))
+            for sname, k in STOPS.items():
+                stop = None if k is None else anchor - s.side * k * float(closed.iloc[-1])
+                for spname, A in AS.items():
+                    x = excursion(s, A, ltf, "0.79", slip_pts, stop=stop, wins=wins)
+                    if x:
+                        x.update(stop_rule=sname, spreads=spname, late=(s.plan or {}).get("timing") == "late")
+                        rows.append(x)
+    return pd.DataFrame(rows)
+
+
+def variants(first: str, last: str) -> pd.DataFrame:
+    slip = SimSettings.from_config().slippage_points
+    with ProcessPoolExecutor(max_workers=len(FOREX)) as ex:
+        dfs = list(ex.map(_run_variants, FOREX, [first] * 4, [last] * 4, [slip] * 4))
+    return pd.concat(dfs, ignore_index=True)
