@@ -1,7 +1,9 @@
-"""Chart review of divergence setups (Phase 4 step 5, in-sample only).
+"""Chart review of setups (Phase 4 step 5, in-sample only).
 
-Variant A: divergence at the sweep required, 0.79 entry, the plan's stop, 2R target, today's spreads. A mix of
-H4 winners (reached 2R) and losers (stopped) from 2020-2023, shuffled, the result hidden until you click.
+Default: your normal setups (any core setup; divergence is only a star), your model's own entry (a PD array in
+the OTE zone, else 0.705), its stop, a 2R target, today's spreads. With --divergence: variant A (divergence
+required, 0.79 entry). A mix of H4 winners (reached 2R) and losers (stopped) from 2020-2023, shuffled, the
+result hidden until you click.
 Each chart is the confirmation TF (M15) with an RSI pane:
 - the dotted lines join the prior extreme (the highest / lowest of the 30 candles before the sweep) and the
   sweep's extreme, on price and on RSI: price made the new extreme, RSI did not;
@@ -34,6 +36,40 @@ OUT = ROOT / "data" / "backtest" / "explore" / "setup_review.html"
 LOOKBACK = 30
 
 
+def pick_normal(n_each: int = 8, seed: int = 5) -> pd.DataFrame:
+    """Your normal H4 setups 2020-2023, model's own entry, 2R, today's spreads: n_each winners and n_each
+    losers, spread evenly over the four markets."""
+    from .portfolio import FOREX
+    from .simulator import SimSettings
+    st = HistoryStore(ROOT / "data" / "history")
+    rng = random.Random(seed)
+    slip = SimSettings.from_config().slippage_points
+    per = max(1, n_each // len(FOREX))
+    rows = []
+    for sym in FOREX:
+        a, b = pd.Timestamp("2020-01-01", tz="UTC"), pd.Timestamp("2024-01-10", tz="UTC")
+        m1 = st.load(sym, "M1", start=a, end=b)
+        A = explore.arrays(m1, point_size(sym, float(m1.close.iloc[0])), explore.FLOOR_2026.get(sym, 0))
+        ltf = st.load(sym, "M15", start=a - pd.Timedelta(days=30), end=b)
+        sigs = [s for s in runner.load(sym, "H4", "2020-01", "2023-12") if in_core(s)]
+        rng.shuffle(sigs)
+        got = {True: 0, False: 0}
+        for s in sigs:
+            if min(got.values()) >= per:
+                break
+            x = explore.excursion(s, A, ltf, "plan", slip)
+            if not x:
+                continue
+            r = explore.result(pd.DataFrame([x]), 2.0).iloc[0]
+            if pd.isna(r) or not (r >= 2 or x["stopped"]):
+                continue
+            won = bool(r >= 2)
+            if got[won] < per:
+                got[won] += 1
+                rows.append({**x, "r": float(r)})
+    return pd.DataFrame(rows).sample(frac=1, random_state=seed).reset_index(drop=True)
+
+
 def pick(n_each: int = 8, seed: int = 11) -> pd.DataFrame:
     df = pd.read_pickle(ROOT / "data" / "backtest" / "explore" / "variants_in_sample.pkl")
     g = df[(df.stop_rule == "plan") & (df.spreads == "2026 spreads") & (df.tf == "H4")].copy()
@@ -61,7 +97,8 @@ def _ts(t) -> int:
     return int(pd.Timestamp(t).timestamp())
 
 
-def build(sel: pd.DataFrame) -> Path:
+def build(sel: pd.DataFrame, level: float = 0.705, normal: bool = True) -> Path:
+    """level = the OTE level a re-anchored order uses (0.705 for the model's own entry, 0.79 for variant A)."""
     from ..viz import _library
     st = HistoryStore(ROOT / "data" / "history")
     cards, data = [], []
@@ -82,6 +119,7 @@ def build(sel: pd.DataFrame) -> Path:
             continue
         ts_ = w.low.idxmin() if d == 1 else w.high.idxmax()
         tp_ = prior.low.idxmin() if d == 1 else prior.high.idxmax()
+        div = explore.has_divergence(sig)
         px = lambda t: float(ltf.loc[t].low if d == 1 else ltf.loc[t].high)
         show = ltf[(ltf.index >= prior.index[0] - pd.Timedelta(hours=2)) & (ltf.index <= end + pd.Timedelta(hours=4))]
         rr = r.reindex(show.index)
@@ -89,10 +127,14 @@ def build(sel: pd.DataFrame) -> Path:
         # the M15 entry leg that was filled, its OTE zone (0.62-0.79) and the CISD
         f15 = lambda t: show.index[max(0, show.index.searchsorted(pd.Timestamp(t), side="right") - 1)]
         anc = float(p.get("leg_anchor", row.stop))
-        wins = order_windows(sig, ltf, level=0.79)
+        wins = order_windows(sig, ltf, level=level)
         used = next((x for x in wins if x[2] is not None and abs(x[2] - row.entry) < 1e-9), wins[0])
-        ext = (row.entry - 0.79 * anc) / 0.21                        # entry = extreme + 0.79 (anchor - extreme)
-        z62 = ext + 0.62 * (anc - ext)
+        ote = p.get("ote") or {}
+        if used[3] == "first leg" and 0.0 in ote:
+            ext = float(ote[0.0])
+        else:                                                         # entry = extreme + level (anchor - extreme)
+            ext = (row.entry - level * anc) / (1 - level)
+        z62, z79 = ext + 0.62 * (anc - ext), ext + 0.79 * (anc - ext)
         lf = pd.Timestamp(p.get("leg_from", t_sweep))
         seg = ltf[(ltf.index >= lf) & (ltf.index < used[0])]
         ext_t = (seg.high.idxmax() if d == 1 else seg.low.idxmin()) if len(seg) else used[0]
@@ -104,17 +146,17 @@ def build(sel: pd.DataFrame) -> Path:
             "candles": [{"time": _ts(t), "open": float(c.open), "high": float(c.high), "low": float(c.low),
                          "close": float(c.close)} for t, c in show.iterrows()],
             "rsi": [{"time": _ts(t), "value": round(float(v), 2)} for t, v in rr.dropna().items()],
-            "pdiv": [{"time": _ts(tp_), "value": px(tp_)}, {"time": _ts(ts_), "value": px(ts_)}],
+            "pdiv": [{"time": _ts(tp_), "value": px(tp_)}, {"time": _ts(ts_), "value": px(ts_)}] if div else [],
             "rdiv": [{"time": _ts(tp_), "value": round(float(r.get(tp_)), 2)},
-                     {"time": _ts(ts_), "value": round(float(r.get(ts_)), 2)}],
+                     {"time": _ts(ts_), "value": round(float(r.get(ts_)), 2)}] if div else [],
+            "view_from": _ts(tp_) - 3600,
             "lines": {"entry": row.entry, "stop": row.stop, "target": target},
             "prec": max(0, round(-math.log10(point_size(row.symbol, row.entry)))),
             "side": int(d), "sig_t": _ts(show.index[show.index.searchsorted(sig.known_at) - 1]),
             "exit_t": _ts(ex_t.floor("15min")),
             "leg": [{"time": _ts(f15(lf)), "value": anc}, {"time": _ts(f15(ext_t)), "value": float(ext)}]
                    if f15(ext_t) > f15(lf) else [],
-            "zone": {"from": _ts(f15(used[0])), "lo": float(min(z62, row.entry)), "hi": float(max(z62, row.entry)),
-                     "z62": float(z62), "z79": float(row.entry)},
+            "zone": {"from": _ts(f15(used[0])), "z62": float(z62), "z79": float(z79)},
             "cisd": ({"from": _ts(f15(cisd_t)), "to": _ts(f15(sig.known_at)), "level": lvl}
                      if cisd_t is not None and lvl is not None else None),
             "reanchored": used[3] != "first leg",
@@ -131,36 +173,39 @@ def build(sel: pd.DataFrame) -> Path:
                  "text": "exit", "result": True}], key=lambda m: m["time"]),
         })
         stars = "".join(f"<li>{html.escape(s)}</li>" for s in sig.stars)
+        verdict = "signal: your full model takes it" if not sig.alert_only else f"alert only ({html.escape(sig.alert_reason)})"
         reasons = "".join(f"<li>{html.escape(s)}</li>" for s in sig.reasons if not s.startswith(("fallback", "TP")))
         k = len(data) - 1
         cards.append(f"""<div class="card"><h2>R{k + 1:02d} · {row.symbol} H4 {html.escape(row.model)} · {'buy' if d == 1 else 'sell'}
  · signal {sig.known_at:%a %d %b %Y %H:%M} UTC</h2>
 <div class="row"><div class="charts"><div id="p{k}" class="price"></div><div id="r{k}" class="rsi"></div></div>
 <div class="side"><b>Why it's a setup</b><ul>{reasons}</ul><b>Stars ({len(sig.stars)})</b><ul>{stars}</ul>
-<p>Stop {abs(row.entry - row.stop) / point_size(row.symbol, row.entry):.0f} points from the entry.{' <b>Re-anchored leg.</b>' if used[3] != "first leg" else ''}</p>
+<p>Entry: {html.escape(sig.entry_type) if normal else 'OTE 0.79 (variant A)'}. Stop {abs(row.entry - row.stop) / point_size(row.symbol, row.entry):.0f} points from the entry.{' <b>Re-anchored leg.</b>' if used[3] != "first leg" else ''}</p>
 <button onclick="reveal({k})">Show the result</button>
 <p id="res{k}" class="res" style="display:none">{'<span class="w">Reached 2R</span>' if won else '<span class="l">Stopped out</span>'}
- ({row.r:+.2f}R) at {ex_t:%a %d %b %H:%M}</p></div></div></div>""")
-    page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Divergence setups: chart review</title>
+ ({row.r:+.2f}R) at {ex_t:%a %d %b %H:%M}.<br>Your full model: {verdict}.</p></div></div></div>""")
+    title = "Your setups: chart review (H4, 2020-2023)" if normal else "Divergence setups: chart review (H4, 2020-2023)"
+    what = ("your normal setups (any setup the engine finds; RSI / MFI divergence is only a star), with your model's "
+            "own entry (a PD array in the OTE zone, else 0.705), its stop and a 2R target, today's spreads"
+            if normal else "RSI or MFI divergence at the sweep, taken as variant A: 0.79 entry, your stop, 2R target, today's spreads")
+    page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{title}</title>
 <style> body {{ font-family: system-ui, sans-serif; margin: 16px; background:#fafafa; color:#222 }}
  h1 {{ font-size: 18px }} h2 {{ font-size: 14px; margin: 0 0 6px }} .sub {{ color:#555; font-size:13px; max-width: 1000px; line-height:1.45 }}
  .card {{ background:#fff; border:1px solid #ddd; padding:10px; margin:14px 0 }} .row {{ display:flex; gap:12px }}
  .charts {{ flex: 1; min-width: 0 }} .price {{ height: 360px }} .rsi {{ height: 130px; border-top:1px solid #eee }}
  .side {{ width: 300px; font-size: 12px }} .side ul {{ margin: 2px 0 8px; padding-left: 16px }}
  .w {{ color:#2e7d32; font-weight:600 }} .l {{ color:#c62828; font-weight:600 }} button {{ font-size: 12px }}</style></head><body>
-<h1>Divergence setups: chart review (H4, 2020-2023)</h1>
-<div class="sub">{len(cards)} setups with RSI or MFI divergence at the sweep, taken as variant A: 0.79 entry, your stop,
-2R target, today's spreads. Half reached 2R and half were stopped, in random order, the result hidden until you click.
+<h1>{title}</h1>
+<div class="sub">{len(cards)} setups: {what}. Half reached 2R and half were stopped, in random order, the result hidden until you click.
 M15 candles (the confirmation timeframe) with RSI(14) below. Lower-timeframe confirmation, all on M15: the purple arrow is the sweep's extreme, the orange line
 the CISD level (from the CISD candle to the signal), the grey dashes the entry leg (from the protected swing to the
-leg's extreme), and the blue band its OTE zone from 0.62 to 0.79 (the order sits at 0.79, the band's far edge).
+leg's extreme), and the blue band its OTE zone from 0.62 to 0.79 (the order sits at the entry line: a PD array inside the band, else 0.705).
 "Re-anchored" means price made a new extreme first, so the leg and zone were redrawn. Each chart opens zoomed on the setup; scroll to zoom out, drag to see what came after.
 The position box starts when the signal fires (the
 limit order is placed): the blue line is the entry, green up to the 2R target, red down to the stop (flipped for a
-sell). Before you click it runs to the end of the chart; after, it stops at the exit. The dotted line joins the prior extreme (of the 30 candles
-before the sweep) and the sweep's extreme: price made the new extreme, RSI didn't (when only MFI diverged, the RSI
-line may not show it). What would you look for, beyond what the engine checks,
-to tell the winners from the losers? Charts by TradingView Lightweight Charts.</div>
+sell). Before you click it runs to the end of the chart; after, it stops at the exit. Where the setup has the divergence star, a purple dotted line joins the prior extreme
+(of the 30 candles before the sweep) and the sweep's extreme on price and RSI. After you click, the result and what
+your full model would have done (signal, or alert only and why) appear. Judge each one as you'd trade it: take or skip? Charts by TradingView Lightweight Charts.</div>
 {''.join(cards)}
 <script>{_library()}</script><script>
 const D = {json.dumps(data)};
@@ -213,7 +258,7 @@ D.forEach((d, k) => {{
   rc.timeScale().subscribeVisibleLogicalRangeChange(r => r && pc.timeScale().setVisibleLogicalRange(r));
   pc.timeScale().fitContent();
   // open zoomed on the setup: from just before the prior extreme to 10 hours after the signal (scroll to see more)
-  pc.timeScale().setVisibleRange({{ from: d.pdiv[0].time - 3600, to: Math.min(d.sig_t + 10*3600, d.candles[d.candles.length-1].time) }});
+  pc.timeScale().setVisibleRange({{ from: d.view_from, to: Math.min(d.sig_t + 10*3600, d.candles[d.candles.length-1].time) }});
   charts.push([cs, d]);
 }});
 function reveal(k) {{ document.getElementById('res'+k).style.display = 'block'; const [cs, d] = charts[k]; cs.setMarkers(d.markers); d.drawBox(d.exit_t); }}
@@ -223,7 +268,11 @@ function reveal(k) {{ document.getElementById('res'+k).style.display = 'block'; 
 
 
 def main(argv=None) -> int:
-    print(build(pick()))
+    argv = sys.argv[1:] if argv is None else argv
+    if "--divergence" in argv:
+        print(build(pick(), level=0.79, normal=False))
+    else:
+        print(build(pick_normal(), level=0.705, normal=True))
     return 0
 
 
