@@ -12,6 +12,7 @@ Each chart is the confirmation TF (M15) with an RSI pane:
 from __future__ import annotations
 
 import html
+import math
 import json
 import random
 import sys
@@ -93,6 +94,9 @@ def build(sel: pd.DataFrame) -> Path:
             "rdiv": [{"time": _ts(tp_), "value": round(float(r.get(tp_)), 2)},
                      {"time": _ts(ts_), "value": round(float(r.get(ts_)), 2)}],
             "lines": {"entry": row.entry, "stop": row.stop, "target": target},
+            "prec": max(0, round(-math.log10(point_size(row.symbol, row.entry)))),
+            "side": int(d), "sig_t": _ts(show.index[show.index.searchsorted(sig.known_at) - 1]),
+            "exit_t": _ts(ex_t.floor("15min")),
             "markers": sorted([
                 {"time": _ts(show.index[show.index.searchsorted(sig.known_at) - 1]), "position": "aboveBar" if d == -1 else "belowBar",
                  "color": "#555", "shape": "circle", "text": "signal"},
@@ -122,9 +126,11 @@ def build(sel: pd.DataFrame) -> Path:
 <h1>Divergence setups: chart review (H4, 2020-2023)</h1>
 <div class="sub">{len(cards)} setups with RSI or MFI divergence at the sweep, taken as variant A: 0.79 entry, your stop,
 2R target, today's spreads. Half reached 2R and half were stopped, in random order, the result hidden until you click.
-M15 candles (the confirmation timeframe) with RSI(14) below. The dotted line joins the prior extreme (of the 30 candles
+M15 candles (the confirmation timeframe) with RSI(14) below. The position box starts when the signal fires (the
+limit order is placed): the blue line is the entry, green up to the 2R target, red down to the stop (flipped for a
+sell). Before you click it runs to the end of the chart; after, it stops at the exit. The dotted line joins the prior extreme (of the 30 candles
 before the sweep) and the sweep's extreme: price made the new extreme, RSI didn't (when only MFI diverged, the RSI
-line may not show it). Blue = entry, red = stop, green = 2R. What would you look for, beyond what the engine checks,
+line may not show it). What would you look for, beyond what the engine checks,
 to tell the winners from the losers? Charts by TradingView Lightweight Charts.</div>
 {''.join(cards)}
 <script>{_library()}</script><script>
@@ -136,9 +142,26 @@ function mk(el, h) {{ return LightweightCharts.createChart(el, {{ autoSize: true
 D.forEach((d, k) => {{
   const pc = mk(document.getElementById('p'+k), 360), rc = mk(document.getElementById('r'+k), 130);
   const cs = pc.addCandlestickSeries({{ upColor:'#26a69a', downColor:'#ef5350', wickUpColor:'#26a69a', wickDownColor:'#ef5350', borderVisible:false }});
+  const pf = {{ priceFormat: {{ type: 'price', precision: d.prec, minMove: Math.pow(10, -d.prec) }} }};
+  cs.applyOptions(pf);
   cs.setData(d.candles);
   [['entry','#1e88e5'],['stop','#e53935'],['target','#43a047']].forEach(([n,c]) =>
-    cs.createPriceLine({{ price: d.lines[n], color: c, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: n }}));
+    cs.createPriceLine({{ price: d.lines[n], color: c, lineWidth: 1, lineStyle: 2, lineVisible: false, axisLabelVisible: true, title: n }}));
+  // long / short position box: green = entry to target, red = entry to stop
+  const boxOpts = (c, fill) => ({{ baseValue: {{ type: 'price', price: d.lines.entry }}, lineWidth: 1,
+    topLineColor: c, bottomLineColor: c, topFillColor1: fill, topFillColor2: fill, bottomFillColor1: fill, bottomFillColor2: fill,
+    lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false }});
+  const tpBox = pc.addBaselineSeries(boxOpts('#43a047', 'rgba(67,160,71,0.22)'));
+  const slBox = pc.addBaselineSeries(boxOpts('#e53935', 'rgba(229,57,53,0.22)'));
+  tpBox.applyOptions(pf); slBox.applyOptions(pf);
+  const enLine = pc.addLineSeries({{ color: '#1e88e5', lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false }});
+  d.drawBox = (until) => {{
+    const ts = d.candles.map(c => c.time).filter(t => t >= d.sig_t && t <= until);
+    tpBox.setData(ts.map(t => ({{ time: t, value: d.lines.target }})));
+    slBox.setData(ts.map(t => ({{ time: t, value: d.lines.stop }})));
+    enLine.setData(ts.map(t => ({{ time: t, value: d.lines.entry }})));
+  }};
+  d.drawBox(d.candles[d.candles.length - 1].time);
   const pm = pc.addLineSeries({{ color:'#8e24aa', lineWidth: 2, lineStyle: 2, lastValueVisible:false, priceLineVisible:false }});
   pm.setData(d.pdiv);
   cs.setMarkers(d.markers.filter(m => !m.result));
@@ -152,7 +175,7 @@ D.forEach((d, k) => {{
   pc.timeScale().fitContent();
   charts.push([cs, d]);
 }});
-function reveal(k) {{ document.getElementById('res'+k).style.display = 'block'; const [cs, d] = charts[k]; cs.setMarkers(d.markers); }}
+function reveal(k) {{ document.getElementById('res'+k).style.display = 'block'; const [cs, d] = charts[k]; cs.setMarkers(d.markers); d.drawBox(d.exit_t); }}
 </script></body></html>"""
     OUT.write_text(page, encoding="utf-8")
     return OUT
