@@ -137,15 +137,20 @@ Every primitive gets a "no lookahead" test: its values on a series cut at any ca
      limits), 2020-2023: 904 trades, 27% wins, +0.01R, PF 1.02, max DD 88R; 70% of fills stopped at a full
      loss, 20% reached TP1.
    - Data note: forex spreads in the 2020-2024 M1 data are mostly 0, so in-sample costs are understated.
-   **Step 7, New York candles (1 Jan 2027), in-sample 2020-2023:** no better. Full model 928 trades, -0.01R,
+6. One change at a time: each filter, star, entry, stop, target and management option queued in the spec
+   as [PHASE 4 TEST], kept only if it improves out-of-sample results.
+   **Not run as planned:** with no edge in the core or the full model, there was nothing to add filters to one by one.
+   The in-sample refinements tried instead are under step 5.
+7. New York candles (8.1) compared with the broker's candles.
+   **Done (1 Jan 2027), in-sample 2020-2023:** no better. Full model 928 trades, -0.01R,
    PF 0.99, DD 73R (broker candles +0.01R, PF 1.02); core 2,669 trades, -0.04R, PF 0.94 (broker -0.03R).
    Per-market results swap places between the two candle sets (EURUSD -0.05 -> +0.10, GBPUSD +0.15 -> 0.00),
    so those splits are noise. H4 and D1 were positive on both sets (NY: H4 +0.15R on 198 fills, D1 +0.84R on 33);
    H1, most of the trades, about 0 or below. Lead only, found by slicing in-sample.
-6. One change at a time: each filter, star, entry, stop, target and management option queued in the spec
-   as [PHASE 4 TEST], kept only if it improves out-of-sample results.
-7. New York candles (8.1) compared with the broker's candles.
 8. The written performance report (the exit gate).
+   **Done (1 Jan 2027):** `docs/PHASE4_REPORT.md`. **Phase 4 verdict: FAIL.** No Phase 8 on this version. Next is your
+   call: a version 2 of the model (written into the spec first, then one out-of-sample look), or Phases 5-7 as a
+   scanner for hand trading on demo.
 
 ## Phase 5: Fundamental layer
 **Goal:** context and protection from news.
