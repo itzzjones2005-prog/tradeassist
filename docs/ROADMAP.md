@@ -128,6 +128,15 @@ Every primitive gets a "no lookahead" test: its values on a series cut at any ca
      (`python -m tradeassist.backtest.portfolio --period out_of_sample` prints PASS / FAIL against the bar).
 5. Core test: the bare model (C2 sweep into an HTF key level, LTF CISD, protected-swing stop, fixed 2R
    target, costs) on in-sample, then out-of-sample. Pass / fail against the bar.
+   **Result (30 Dec 2026 - 1 Jan 2027), in-sample only, out-of-sample not looked at (0 looks):** FAIL.
+   - Core, 2020-2023: 2,723 trades, 33% wins, -0.03R, PF 0.95 (all 14,465 fills -0.02R).
+   - Refinements tried in-sample: entries (0.62 / 0.705 / 0.79 / market): 0.79 best, about +0.06R; divergence
+     at the sweep required + 0.79: +0.19R at the data's near-zero spreads, +0.10R at 2026 spreads; wider
+     stops worse. You decided divergence stays a star (confluence only).
+   - Full model as written (filters, own entries, liquidity targets, 50/30/20, breakeven, time exits, 5.4
+     limits), 2020-2023: 904 trades, 27% wins, +0.01R, PF 1.02, max DD 88R; 70% of fills stopped at a full
+     loss, 20% reached TP1.
+   - Data note: forex spreads in the 2020-2024 M1 data are mostly 0, so in-sample costs are understated.
 6. One change at a time: each filter, star, entry, stop, target and management option queued in the spec
    as [PHASE 4 TEST], kept only if it improves out-of-sample results.
 7. New York candles (8.1) compared with the broker's candles.
