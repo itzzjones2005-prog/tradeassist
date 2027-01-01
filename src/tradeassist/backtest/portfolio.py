@@ -79,7 +79,7 @@ def full_model(t: Trade) -> str:
 def _simulate_symbol(symbol: str, tfs: list[str], first: str, last: str, sim: SimSettings,
                      core: bool = False) -> list[Trade]:
     from ..data.history import HistoryStore
-    store = HistoryStore(ROOT / "data" / "history")
+    store = HistoryStore(runner.HISTORY)
     a = pd.Period(first, "M").start_time.tz_localize("UTC")
     b = (pd.Period(last, "M") + 1).start_time.tz_localize("UTC")
     m1 = store.load(symbol, "M1", start=a, end=b + pd.Timedelta(days=10))

@@ -12,6 +12,7 @@ reuse the saved signals instead of recomputing them.
 from __future__ import annotations
 
 import argparse
+import os
 import pickle
 import sys
 import time
@@ -21,7 +22,9 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[3]
-OUT = ROOT / "data" / "backtest" / "signals"
+# TA_HISTORY / TA_SIGNALS switch to another candle store and signals folder (step 7: New York candles)
+HISTORY = Path(os.environ.get("TA_HISTORY", ROOT / "data" / "history"))
+OUT = Path(os.environ.get("TA_SIGNALS", ROOT / "data" / "backtest" / "signals"))
 TAIL = pd.Timedelta(days=5)          # data past the month end, for plans of late setups
 
 
@@ -39,7 +42,7 @@ def run_month(symbol: str, stf: str, month: str, history: str | None = None) -> 
     m = pd.Period(month, "M")
     a = m.start_time.tz_localize("UTC")
     b = (m + 1).start_time.tz_localize("UTC")
-    store = HistoryStore(Path(history) if history else ROOT / "data" / "history")
+    store = HistoryStore(Path(history) if history else HISTORY)
     inp = cm.Inputs.load(store, symbol, stf, a, b + TAIL)
     sigs = engine.signals(store, symbol, stf, a, b, inp=inp)
     sigs = [s for s in sigs if a <= s.plan.get("setup_at", s.known_at) < b]
